@@ -1488,28 +1488,45 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
 
     /** The curated list that lives in the project repo, merged on tap like a local preset. */
     private void publicPresetsDialog() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(8), dp(18), dp(8));
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(8), dp(18), dp(8));
-
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
+
+        TextView refresh = Style.pill(this, "Refresh", false);
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        refreshLp.bottomMargin = dp(8);
+        root.addView(refresh, refreshLp);
+        root.addView(scroll);
+
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Public presets")
-                .setView(scroll)
+                .setView(root)
                 .setNegativeButton("Close", null)
                 .create();
-
-        TextView loading = Style.label(this, "loading…", 12, Style.DIM, false);
-        loading.setPadding(0, dp(16), 0, 0);
-        box.addView(loading);
         dlg.show();
+
+        refresh.setOnClickListener(v -> loadPublic(box, dlg, true));
+        loadPublic(box, dlg, false);
+    }
+
+    private void loadPublic(LinearLayout box, AlertDialog dlg, boolean force) {
+        box.removeAllViews();
+        TextView loading = Style.label(this, force ? "refreshing…" : "loading…",
+                12, Style.DIM, false);
+        loading.setPadding(0, dp(8), 0, 0);
+        box.addView(loading);
 
         io.execute(() -> {
             JSONArray list = null;
             String error = null;
             try {
-                list = Firebase.configured() ? Firebase.list(this, false)
+                list = Firebase.configured() ? Firebase.list(this, force)
                         : PresetCode.publicIndex();
             } catch (Throwable t) {
                 error = t.getMessage();
@@ -1525,11 +1542,11 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
                 }
                 if (items.length() == 0) {
                     TextView empty = Style.label(this,
-                            "Nobody has contributed yet.\nOpen any preset → ⤴ → "
+                            "The list is empty.\nOpen any preset → ⤴ → "
                                     + (Firebase.configured() ? "Publish" : "Submit")
                                     + " to the public list.", 12, Style.DIM, false);
                     empty.setLineSpacing(0, 1.15f);
-                    empty.setPadding(0, dp(16), 0, dp(10));
+                    empty.setPadding(0, dp(8), 0, dp(10));
                     box.addView(empty);
                     return;
                 }

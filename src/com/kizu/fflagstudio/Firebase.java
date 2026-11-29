@@ -29,7 +29,7 @@ final class Firebase {
 
     private static final String BASE = "https://firestore.googleapis.com/v1/projects/";
     private static final String DOC = "/databases/(default)/documents/";
-    private static final long CACHE_MS = 60 * 60 * 1000L;
+    private static final long CACHE_MS = 15 * 60 * 1000L;
 
     /** Must match presets/firestore.rules; checked first so a refusal names the field. */
     private static final int NAME_MAX = 60;
@@ -91,7 +91,8 @@ final class Firebase {
         SharedPreferences p = prefs(c);
         long at = p.getLong("fb_list_at", 0);
         String cached = p.getString("fb_list", "");
-        if (!force && !cached.isEmpty() && System.currentTimeMillis() - at < CACHE_MS) {
+        // "[]" is not cached: an empty list is almost always a list approved since last open
+        if (!force && cached.length() > 2 && System.currentTimeMillis() - at < CACHE_MS) {
             return new JSONArray(cached);
         }
         String[] res = send(BASE + PROJECT + DOC + "presets?pageSize=100&key=" + KEY,
