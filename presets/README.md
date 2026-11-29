@@ -34,10 +34,32 @@ APIs & Services → Credentials** if you add other Google APIs later.
 
 ## Approving a preset
 
-Firestore → `submissions` → open a document → copy `name`, `author`, `code`, `flags` → **Add
-document** in `presets` with the same four fields (document ID: anything, or the same one). Delete
-the submission. It appears in the app within an hour (the list is cached), or immediately after
-the app restarts.
+Console: Firestore → `submissions` → open a document → copy `name`, `author`, `code`, `flags` →
+**Add document** in `presets` with the same four fields → delete the submission. It appears in the
+app within an hour (the list is cached), or immediately after the app restarts.
+
+Faster: `tools/review.py` (python3 + openssl, no pip packages).
+
+```
+python3 tools/review.py list          # one line per submission, with a verdict
+python3 tools/review.py show <id>     # decoded flags, every warning
+python3 tools/review.py approve <id>  # copy into presets, remove from the queue
+python3 tools/review.py reject <id>   # remove from the queue
+python3 tools/review.py selftest      # offline check of the decoder and the vetting rules
+```
+
+`<id>` is the 10-character prefix `list` prints. `approve` still works when the verdict says "look" —
+it prints the warnings first, then does it, because the decision is yours.
+
+To use it, create a service account key once: **Project settings → Service accounts → Generate new
+private key**, save it as `~/.config/fflagstudio/service-account.json` (mode 600). A fresh account
+needs **Cloud Datastore User** (`roles/datastore.user`) on the project. The file is only used to
+sign a one-hour JWT; it is read from disk, never copied, and never belongs in the repo.
+
+What the script checks: the code decodes, keys carry an `F*`/`DF*`/`SF*` prefix, booleans are
+booleans, ints are ints, log levels sit in 0–6, the declared flag count matches the code, names and
+credit lines fit the limits, and neither contains a link. It cannot tell whether an undocumented
+flag is useful — nothing can, which is why the last word stays with a person.
 
 Rejecting is just deleting the submission.
 
