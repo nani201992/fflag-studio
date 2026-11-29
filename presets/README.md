@@ -41,6 +41,16 @@ app within an hour (the list is cached), or immediately after the app restarts.
 Faster: `tools/review.py` (python3 + openssl, no pip packages).
 
 ```
+python3 tools/review.py moderate        # reject spam, approve everything else
+python3 tools/review.py moderate --dry  # same decision, changes nothing
+```
+
+`moderate` is the whole policy: anything that is spam — a link or promo wording in the name or
+credit line, a code that does not decode, keys without a flag prefix, an oversize set, a duplicate of
+something already published — is deleted, and everything else is published. It does not judge
+whether a preset is *good*; that is not something a check can know.
+
+```
 python3 tools/review.py list          # one line per submission, with a verdict
 python3 tools/review.py show <id>     # decoded flags, every warning
 python3 tools/review.py approve <id>  # copy into presets, remove from the queue

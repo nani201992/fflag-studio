@@ -4,6 +4,7 @@
     review.py list                 # compact, one line per submission
     review.py show <id>            # decoded flags and every warning
     review.py approve <id>         # copy into presets, remove from the queue
+    review.py moderate [--dry]     # reject spam, approve everything else
     review.py reject <id>          # remove from the queue
     review.py selftest             # decode/vet checks, no network
 
@@ -37,6 +38,8 @@ SCOPE = "https://www.googleapis.com/auth/datastore"
 API = "https://firestore.googleapis.com/v1/projects/{p}/databases/(default)/documents/{path}"
 KEY_RE = re.compile(r"^(F|DF|SF)(Flag|Int|String|Log)")
 URL_RE = re.compile(r"(https?://|www\.|discord\.gg|t\.me/)", re.I)
+PROMO_RE = re.compile(r"(free robux|robux|nitro|crypto|nft|airdrop|giveaway|promo|"
+                      r"subscribe|telegram|whatsapp|onlyfans)", re.I)
 
 
 # ---------- codec ----------
@@ -236,6 +239,69 @@ def published_names(args):
     return {d["fields"].get("name", {}).get("stringValue", "") for d in submissions_of(args, "presets")}
 
 
+def spam_reason(item):
+    """Why this submission is spam, or None. Anything that is not spam gets approved."""
+    name, author, code = item["name"], item["author"], item["code"]
+    if URL_RE.search(name) or URL_RE.search(author):
+        return "a link in the name or credit line"
+    if PROMO_RE.search(name) or PROMO_RE.search(author):
+        return "promotional wording"
+    if not name.strip() and not author.strip():
+        return "no name and no credit"
+    try:
+        doc = decode(code)
+    except Exception as e:
+        return "code does not decode (%s)" % str(e)[:60]
+    flags = doc["f"]
+    bad = [k for k in flags if not KEY_RE.match(k)]
+    if bad:
+        return "keys without a flag prefix: " + ", ".join(sorted(bad)[:3])
+    if len(flags) > 6000:
+        return "%d flags, over the limit" % len(flags)
+    return None
+
+
+def fields_of(item):
+    return {
+        "name": {"stringValue": item["name"]},
+        "author": {"stringValue": item["author"]},
+        "code": {"stringValue": item["code"]},
+        "flags": {"integerValue": str(item["flags"])},
+    }
+
+
+def cmd_moderate(args):
+    """Reject spam, approve everything else. --dry prints the decision without touching anything."""
+    items = submissions(args.project, args.bearer)
+    published = submissions_of(args, "presets")
+    published_ids = {d["id"] for d in published}
+    published_codes = {d["fields"].get("code", {}).get("stringValue", "") for d in published}
+    seen_codes = set()
+    approved = rejected = 0
+    for item in items:
+        reason = spam_reason(item)
+        if reason is None and (item["id"] in published_ids or item["code"] in published_codes):
+            reason = "already in the public list"
+        if reason is None and item["code"] in seen_codes:
+            reason = "duplicate of an earlier submission"
+        seen_codes.add(item["code"])
+        if reason is None:
+            if not args.dry:
+                if item["id"] not in published_ids:
+                    call("POST", "presets?documentId=" + item["id"], args.project,
+                         args.bearer, {"fields": fields_of(item)})
+                call("DELETE", "submissions/" + item["id"], args.project, args.bearer)
+            print("approve %s  %-30.30s %4d flags" % (item["id"][:10], item["name"], item["flags"]))
+            approved += 1
+        else:
+            if not args.dry:
+                call("DELETE", "submissions/" + item["id"], args.project, args.bearer)
+            print("reject  %s  %-30.30s %s" % (item["id"][:10], item["name"], reason))
+            rejected += 1
+    print("\n%d approved, %d rejected%s" % (approved, rejected,
+                                            " (dry run, nothing changed)" if args.dry else ""))
+
+
 def cmd_show(args):
     item = find(submissions(args.project, args.bearer), args.id)
     ok, warn = vet(item["name"], item["author"], item["code"], item["flags"])
@@ -320,6 +386,8 @@ def main():
     for name in ("show", "approve", "reject"):
         s = sub.add_parser(name)
         s.add_argument("id")
+    mod = sub.add_parser("moderate")
+    mod.add_argument("--dry", action="store_true")
     sub.add_parser("selftest")
     args = p.parse_args()
 
@@ -329,7 +397,7 @@ def main():
     if not os.path.exists(args.key):
         sys.exit("no service account key at %s — see the docstring" % args.key)
     args.bearer = token(load_key(args.key))
-    {"list": cmd_list, "show": cmd_show,
+    {"list": cmd_list, "show": cmd_show, "moderate": cmd_moderate,
      "approve": cmd_approve, "reject": cmd_reject}[args.cmd](args)
 
 
