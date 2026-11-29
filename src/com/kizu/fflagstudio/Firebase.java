@@ -24,8 +24,8 @@ import java.util.Locale;
  */
 final class Firebase {
     /** Fill both after creating the project; they are public by design (see presets/README.md). */
-    static final String PROJECT = "";
-    static final String KEY = "";
+    static final String PROJECT = "fflags-preset";
+    static final String KEY = "AIzaSyDVuV2Tjb2pApWn03m6tcnnTnbBjKKh834";
 
     private static final String BASE = "https://firestore.googleapis.com/v1/projects/";
     private static final String DOC = "/databases/(default)/documents/";

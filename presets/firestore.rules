@@ -2,9 +2,12 @@ rules_version = '2';
 
 // FFlag Studio public presets.
 //
-// The app writes to /submissions and can read nothing there. It reads /presets and can write
-// nothing there. Approving a preset is a copy from submissions to presets in the console, so a
-// spam flood never reaches users and costs nothing on the Spark plan.
+// The app writes to /submissions and reads nothing there; it reads /presets and writes nothing
+// there. Approving a preset means copying a submission into presets in the console, so a spam
+// flood never reaches users and costs nothing on the Spark plan.
+//
+// The code check uses a plain "+" repetition: Firestore's regex engine (RE2) rejects bounded
+// repetitions above 1000, and an explicit size() is clearer than a huge {n,m} anyway.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -16,7 +19,9 @@ service cloud.firestore {
         && request.resource.data.author is string
         && request.resource.data.author.size() <= 40
         && request.resource.data.code is string
-        && request.resource.data.code.matches('^FFS1:[A-Za-z0-9_-]{20,12000}$')
+        && request.resource.data.code.size() >= 20
+        && request.resource.data.code.size() <= 12000
+        && request.resource.data.code.matches('^FFS1:[A-Za-z0-9_-]+$')
         && request.resource.data.flags is int
         && request.resource.data.flags > 0
         && request.resource.data.flags <= 5000;
