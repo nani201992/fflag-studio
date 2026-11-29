@@ -61,6 +61,17 @@ fn normalize(kind: Kind, v: &Value) -> Result<Value, String> {
     }
 }
 
+/// Text from a text field, read as the type its prefix implies.
+///
+/// A String flag keeps its text verbatim: values like "null", "1" or "true" are ordinary strings
+/// in a client config, and re-parsing them as JSON would reject the flag as "expected string".
+fn value_of(kind: Kind, text: &str) -> Value {
+    match kind {
+        Kind::Str => Value::String(text.to_string()),
+        _ => serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string())),
+    }
+}
+
 /// Type implied by a value when the key has no prefix.
 fn kind_from_value(v: &Value) -> Option<Kind> {
     match v {
@@ -235,8 +246,8 @@ pub extern "system" fn Java_com_kizu_fflagstudio_Core_normalizeOne(
         let kind = kind_of(&k).ok_or_else(|| {
             format!("{k}: unknown prefix (FFlag/DFFlag/FInt/DFInt/FString/DFString)")
         })?;
-        // bare text is the common case from a text field: try string, then JSON literal
-        let raw: Value = serde_json::from_str(&v).unwrap_or(Value::String(v.clone()));
+        // bare text is the common case from a text field; the prefix decides how to read it
+        let raw = value_of(kind, &v);
         let canon = normalize(kind, &raw).map_err(|e| format!("{k}: {e}"))?;
         Ok(json!({ k: canon }).to_string())
     });
@@ -256,6 +267,17 @@ mod tests {
         assert_eq!(m["FFlagA"], json!(false));
         assert_eq!(m["DFIntB"], json!(7));
         assert_eq!(m["FStringC"], json!("x"));
+    }
+
+    #[test]
+    fn string_flags_keep_text_that_looks_like_json() {
+        assert_eq!(value_of(Kind::Str, "null"), json!("null"));
+        assert_eq!(value_of(Kind::Str, "1"), json!("1"));
+        assert_eq!(value_of(Kind::Str, "true"), json!("true"));
+        assert_eq!(value_of(Kind::Flag, "true"), json!(true));
+        assert_eq!(value_of(Kind::Int, "120"), json!(120));
+        // a non-JSON flag value stays text, and normalize still refuses it
+        assert!(normalize(Kind::Flag, &value_of(Kind::Flag, "maybe")).is_err());
     }
 
     #[test]
