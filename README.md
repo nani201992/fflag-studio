@@ -89,7 +89,7 @@ If the client closes right after starting, the status says `started, then exited
 | Action | What it does |
 |---|---|
 | `Add` | Add one flag; key and value are validated before they enter the list |
-| `Preset` | Your saved sets: **Save current set** → name it; tap to merge it back; `✕` deletes it |
+| `Preset` | Saved sets: save, merge, `✕` delete, `⤴` share as a code, import a code, browse the public list |
 | `JSON` | Edit the whole set as JSON; `Replace` applies the text, `.json file` loads a file |
 | `Ask AI` | One question to any OpenAI-compatible model; grounded in how flags work — see below |
 | `Clear all` | Empties the working set; `Apply` writes an empty file |
@@ -113,6 +113,23 @@ now under a name; tapping that preset later **merges** it back into your list, s
 restores a state and a small set works as an add-on without wiping anything else. Presets live in
 the app's own preferences, separate from the device file, so imports, `Clear all` and applies never
 touch them.
+
+### Share a preset
+
+`⤴` on a preset turns it into one line of text: `FFS1:` followed by gzipped, url-safe base64 of the
+name and the flags. 300 flags fit in about 1 KB, so it survives Discord, Telegram, a forum post or
+a QR-sized paste.
+
+* **Copy** / **Share** — send it anywhere.
+* **Import code…** — paste the code, or a whole message that contains one. Every key goes through
+  the Rust engine; refused keys are reported and the rest are saved as a preset under its own name.
+* **Submit to the public list** — opens a GitHub issue with the code already filled in. Merged
+  entries land in [`presets/index.json`](presets/index.json), and **Public list** in the app shows
+  them: name, author, flag count, tap to merge. Nothing is uploaded by the app; submission is a
+  pull request by hand, so the list cannot be spammed.
+
+A shared code is just flags — applying it is the same as typing those flags yourself, with the same
+risks. The import never applies anything: it saves a preset, and only `Apply` writes to the device.
 
 ## Ask AI
 

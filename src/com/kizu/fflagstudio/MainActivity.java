@@ -30,6 +30,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -1145,6 +1146,28 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         box.addView(save, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
 
+        TextView importBtn = Style.pill(this, "Import code…", false);
+        TextView publicBtn = Style.pill(this, "Public list", false);
+        LinearLayout shareRow = new LinearLayout(this);
+        shareRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        leftLp.topMargin = dp(6);
+        leftLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        rightLp.topMargin = dp(6);
+        rightLp.leftMargin = dp(4);
+        importBtn.setOnClickListener(v -> {
+            dlg.dismiss();
+            importPresetDialog();
+        });
+        publicBtn.setOnClickListener(v -> {
+            dlg.dismiss();
+            publicPresetsDialog();
+        });
+        shareRow.addView(importBtn, leftLp);
+        shareRow.addView(publicBtn, rightLp);
+        box.addView(shareRow);
+
         if (store.length() == 0) {
             TextView hint = Style.label(this,
                     "No presets yet.\nSave your current flags once, then apply that set any time.",
@@ -1183,6 +1206,12 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         row.addView(texts, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView share = Style.label(this, "⤴", 15, Style.ACCENT, true);
+        share.setGravity(Gravity.CENTER);
+        share.setBackground(Style.ripple(this, Style.round(this, 0x00000000, 17), 17));
+        share.setOnClickListener(v -> sharePresetDialog(name, set));
+        row.addView(share, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
         TextView del = Style.label(this, "✕", 14, Style.DANGER, true);
         del.setGravity(Gravity.CENTER);
         del.setBackground(Style.ripple(this, Style.round(this, 0x00000000, 17), 17));
@@ -1208,6 +1237,313 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
             setStatus("applied " + name + ": " + added + " flags");
         });
         return row;
+    }
+
+    // ---------- sharing presets ----------
+
+    /** One preset as a code: copy it, send it, or submit it to the public list. */
+    private void sharePresetDialog(String name, JSONObject set) {
+        final String code;
+        try {
+            code = PresetCode.encode(name, set);
+        } catch (Throwable t) {
+            setStatus(t.getMessage());
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        TextView hint = Style.label(this,
+                "This code holds all " + set.length() + " flags. Anyone who imports it gets \""
+                        + name + "\". Chat, clipboard, or the public list — all three work.",
+                11.5f, Style.DIM, false);
+        hint.setLineSpacing(0, 1.12f);
+        box.addView(hint);
+
+        TextView view = new TextView(this);
+        view.setText(code);
+        view.setTextSize(11f);
+        view.setTextColor(Style.TEXT);
+        view.setTypeface(Typeface.MONOSPACE);
+        view.setTextIsSelectable(true);
+        view.setBackground(Style.round(this, Style.SURFACE, 12, Style.STROKE));
+        view.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(view);
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(130));
+        scrollLp.topMargin = dp(10);
+        box.addView(scroll, scrollLp);
+
+        TextView copy = Style.pill(this, "Copy", false);
+        TextView send = Style.pill(this, "Share", true);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        copyLp.topMargin = dp(10);
+        copyLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        sendLp.topMargin = dp(10);
+        sendLp.leftMargin = dp(4);
+        buttons.addView(copy, copyLp);
+        buttons.addView(send, sendLp);
+        box.addView(buttons);
+
+        TextView submit = Style.pill(this, "Submit to the public list", false);
+        LinearLayout.LayoutParams submitLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        submitLp.topMargin = dp(8);
+        box.addView(submit, submitLp);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Share preset")
+                .setView(box)
+                .setNegativeButton("Close", null)
+                .create();
+        dlg.show();
+
+        copy.setOnClickListener(v -> {
+            clip(code);
+            setStatus("preset code copied");
+        });
+        send.setOnClickListener(v -> {
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_SUBJECT, "FastFlag preset: " + name);
+            share.putExtra(Intent.EXTRA_TEXT,
+                    "FastFlag preset: " + name + " (" + set.length()
+                            + " flags)\n\n" + code + "\n\nAdd it in FFlag Studio → Preset → Import code.");
+            startActivity(Intent.createChooser(share, "Share preset"));
+        });
+        submit.setOnClickListener(v -> {
+            String body = "**Preset:** " + name
+                    + "\n**Flags:** " + set.length()
+                    + "\n**Author:** (your name)\n\n" + code
+                    + "\n\n<!-- Sent from FFlag Studio; the code above is what gets published. -->";
+            String url = PresetCode.REPO + "/issues/new?title=" + enc("Preset: " + name)
+                    + "&body=" + enc(body);
+            if (url.length() > 7000) {
+                clip(code);
+                url = PresetCode.REPO + "/issues/new?title=" + enc("Preset: " + name);
+                setStatus("code copied — paste it into the issue body");
+            }
+            dlg.dismiss();
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        });
+    }
+
+    /** Import from a code, or from any message that contains one. */
+    private void importPresetDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+
+        TextView hint = Style.label(this,
+                "Paste a shared code. It is stored as a preset — nothing reaches the device until "
+                        + "you tap it and then Apply.", 11.5f, Style.DIM, false);
+        hint.setLineSpacing(0, 1.12f);
+        box.addView(hint);
+
+        EditText code = new EditText(this);
+        code.setHint("FFS1:…");
+        code.setHintTextColor(Style.DIM);
+        code.setTextColor(Style.TEXT);
+        code.setTextSize(11.5f);
+        code.setTypeface(Typeface.MONOSPACE);
+        code.setMinLines(4);
+        code.setMaxLines(8);
+        code.setGravity(Gravity.TOP | Gravity.START);
+        code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        code.setBackground(Style.round(this, Style.SURFACE_HI, 12, Style.STROKE));
+        code.setPadding(dp(12), dp(10), dp(12), dp(10));
+        String pasted = fromClipboard();
+        if (pasted.contains(PresetCode.PREFIX)) code.setText(pasted);
+        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        codeLp.topMargin = dp(10);
+        box.addView(code, codeLp);
+
+        ScrollView wrap = new ScrollView(this);
+        wrap.addView(box);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Import shared preset")
+                .setView(wrap)
+                .setPositiveButton("Import", (d, w) -> {
+                    try {
+                        JSONObject doc = PresetCode.decode(code.getText().toString());
+                        JSONObject raw = doc.getJSONObject("f");
+                        JSONObject checked = new JSONObject();
+                        int bad = 0;
+                        for (Iterator<String> it = raw.keys(); it.hasNext(); ) {
+                            String k = it.next();
+                            try {
+                                JSONObject one = new JSONObject(
+                                        Core.one(k, String.valueOf(raw.get(k))));
+                                String canonical = one.keys().next();
+                                checked.put(canonical, one.get(canonical));
+                            } catch (Throwable t) {
+                                bad++;
+                            }
+                        }
+                        if (checked.length() == 0) {
+                            setStatus("none of those flags are valid for this engine");
+                            return;
+                        }
+                        String name = uniquePresetName(doc.optString("n", "shared preset"));
+                        JSONObject store = presets();
+                        store.put(name, checked);
+                        savePresets(store);
+                        setStatus("imported " + checked.length() + " flags as " + name
+                                + (bad > 0 ? " (" + bad + " refused by the engine)" : ""));
+                    } catch (Throwable t) {
+                        Toast.makeText(this, t.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The curated list that lives in the project repo, merged on tap like a local preset. */
+    private void publicPresetsDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Public presets")
+                .setView(scroll)
+                .setNegativeButton("Close", null)
+                .create();
+
+        TextView loading = Style.label(this, "loading…", 12, Style.DIM, false);
+        loading.setPadding(0, dp(16), 0, 0);
+        box.addView(loading);
+        dlg.show();
+
+        io.execute(() -> {
+            JSONArray list = null;
+            String error = null;
+            try {
+                list = PresetCode.publicIndex();
+            } catch (Throwable t) {
+                error = t.getMessage();
+            }
+            final JSONArray items = list;
+            final String bad = error;
+            ui.post(() -> {
+                box.removeAllViews();
+                if (items == null) {
+                    box.addView(Style.label(this, "could not load the list: " + bad,
+                            12, Style.DIM, false));
+                    return;
+                }
+                if (items.length() == 0) {
+                    TextView empty = Style.label(this,
+                            "Nobody has contributed yet.\nOpen any preset → ⤴ → Submit to the "
+                                    + "public list.", 12, Style.DIM, false);
+                    empty.setLineSpacing(0, 1.15f);
+                    empty.setPadding(0, dp(16), 0, dp(10));
+                    box.addView(empty);
+                    return;
+                }
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject entry = items.optJSONObject(i);
+                    if (entry == null) continue;
+                    box.addView(publicRow(dlg, entry));
+                }
+            });
+        });
+    }
+
+    private View publicRow(AlertDialog dlg, JSONObject entry) {
+        final String name = entry.optString("name", "shared preset");
+        final String code = entry.optString("code", "");
+        String author = entry.optString("author", "").trim();
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(Style.ripple(this,
+                Style.round(this, Style.SURFACE_HI, 12, Style.STROKE), 12));
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(8);
+        row.setLayoutParams(rowLp);
+
+        row.addView(Style.label(this, name, 13, Style.TEXT, true));
+        TextView sub = Style.label(this,
+                (author.isEmpty() ? "anonymous" : "by " + author) + " · "
+                        + entry.optInt("flags", 0) + " flags · tap to add",
+                10.5f, Style.DIM, false);
+        sub.setPadding(0, dp(3), 0, 0);
+        row.addView(sub);
+
+        row.setOnClickListener(v -> {
+            try {
+                JSONObject doc = PresetCode.decode(code);
+                JSONObject raw = doc.getJSONObject("f");
+                int added = 0;
+                int bad = 0;
+                for (Iterator<String> it = raw.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    try {
+                        JSONObject one = new JSONObject(Core.one(k, String.valueOf(raw.get(k))));
+                        String canonical = one.keys().next();
+                        flags.put(canonical, display(one.get(canonical)));
+                        added++;
+                    } catch (Throwable t) {
+                        bad++;
+                    }
+                }
+                if (added == 0) {
+                    setStatus("nothing in " + name + " is valid for this engine");
+                    return;
+                }
+                render();
+                saveDraft();
+                dlg.dismiss();
+                setStatus("added " + name + ": " + added + " flags"
+                        + (bad > 0 ? " (" + bad + " refused)" : ""));
+            } catch (Throwable t) {
+                Toast.makeText(this, t.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+        return row;
+    }
+
+    private String uniquePresetName(String base) {
+        JSONObject store = presets();
+        String stem = base.trim().isEmpty() ? "shared preset" : base.trim();
+        String name = stem;
+        int n = 2;
+        while (store.has(name)) name = stem + " " + n++;
+        return name;
+    }
+
+    private void clip(String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("preset", text));
+    }
+
+    private String fromClipboard() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null) return "";
+        ClipData.Item item = cm.getPrimaryClip().getItemAt(0);
+        CharSequence text = item == null ? null : item.getText();
+        return text == null ? "" : text.toString();
+    }
+
+    private static String enc(String s) {
+        try {
+            return java.net.URLEncoder.encode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     private void savePresetDialog() {
