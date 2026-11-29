@@ -29,8 +29,9 @@ then is the client restarted.
 <p align="center">
   <img src="docs/tutorial.gif" width="300" alt="Shizuku setup on the phone: wireless debugging pairing, the pair code, Start, then enabling FFlag Studio">
   <br>
-  <sub><b>Shizuku setup, recorded on the phone</b> — pairing → Start → enable FFlag Studio<br>
-  <a href="docs/tutorial.mp4">full quality video, 55 s</a></sub>
+  <sub><b>Shizuku setup, recorded on the phone</b> — Developer options → wireless debugging →
+  pair → Start → grant access to FFlag Studio<br>
+  <a href="docs/tutorial.mp4">full quality video, 1 m 29 s</a></sub>
 </p>
 
 <p align="center">
