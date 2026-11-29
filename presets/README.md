@@ -1,36 +1,53 @@
 # Public presets
 
-The app reads this file for **Preset → Public list**:
-`https://raw.githubusercontent.com/nani201992/fflag-studio/main/presets/index.json`
+The app reads **Preset → Public list** from a Firestore project, and publishes into it from
+**Preset → ⤴ → Publish to the public list**.
 
-## Submitting
+## Why two collections
 
-In the app: **Preset** → `⤴` on a saved set → **Submit to the public list**. That opens a new issue
-with the preset code already filled in. Nothing is published until it is merged here.
+| Collection | App can | Everyone can | You can |
+|---|---|---|---|
+| `submissions` | create | nothing | read, approve, delete |
+| `presets` | read | read | write (console) |
 
-## What gets merged
+Publishing writes to `submissions`. Nothing appears in the app until a document is copied into
+`presets`. So spam, junk and abuse land in a queue nobody sees, and the free quota absorbs them —
+there is no bill and no Cloud Function, which is what keeps this on the Spark plan.
 
-* The code came from the app (`FFS1:`), and every key passes the Rust engine.
-* The author line names whoever should get credit, or stays anonymous.
-* One entry per preset. Duplicates, renamed copies and unreadable codes are closed.
-* Presets that only make sense on one device (screen size, a specific GPU) say so in the name.
-* Presets that are just "all flags I have" are refused — a shared preset should be a handful of
-  flags with a reason to exist.
+## One-time setup
 
-## Entry format
+1. **console.firebase.google.com** → add a project (no billing needed).
+2. **Build → Firestore Database → Create database** → production mode → pick a region.
+3. **Rules** tab → paste [`firestore.rules`](firestore.rules) → **Publish**.
+4. **Build → Authentication → Get started → Anonymous → Enable.**
+5. **Project settings → General** → copy **Project ID** and **Web API key**.
+6. Put both into `Firebase.java`:
 
-```json
-{
-  "presets": [
-    {
-      "name": "Low-end phones",
-      "author": "someone",
-      "flags": 6,
-      "code": "FFS1:H4sIAAAA..."
-    }
-  ]
-}
-```
+   ```java
+   static final String PROJECT = "your-project-id";
+   static final String KEY = "AIza...";
+   ```
 
-`name`, `author` and `flags` are display data; `code` is the only thing the app decodes. A malformed
-entry is skipped, so a broken submission never breaks the list.
+Both values are public by design — they ship in every app that uses Firebase. Access is decided by
+the rules above, not by the key. The API key only needs to be restricted in **Google Cloud console →
+APIs & Services → Credentials** if you add other Google APIs later.
+
+## Approving a preset
+
+Firestore → `submissions` → open a document → copy `name`, `author`, `code`, `flags` → **Add
+document** in `presets` with the same four fields (document ID: anything, or the same one). Delete
+the submission. It appears in the app within an hour (the list is cached), or immediately after
+the app restarts.
+
+Rejecting is just deleting the submission.
+
+## Limits that matter
+
+* **Spark:** 50k reads, 20k writes, 20k deletes per day, 1 GiB stored. Over that, operations fail
+  until the quota resets — no invoice, because there is no billing account.
+* The app caches the list for an hour, so one open costs at most 100 reads.
+* Anonymous auth is a speed bump, not a wall: anyone can mint a UID with the public key. That is why
+  the write target is a collection nobody can read, and why approvals are manual.
+* `App Check` would be the real fix for forged clients, but this app is signed with the shared
+  Android debug key, so attestation cannot tell a rebuild from the real thing. Regenerate a private
+  release keystore first if you want that.

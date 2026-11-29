@@ -1291,7 +1291,9 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         buttons.addView(send, sendLp);
         box.addView(buttons);
 
-        TextView submit = Style.pill(this, "Submit to the public list", false);
+        TextView submit = Style.pill(this,
+                Firebase.configured() ? "Publish to the public list" : "Submit to the public list",
+                false);
         LinearLayout.LayoutParams submitLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
         submitLp.topMargin = dp(8);
@@ -1318,6 +1320,10 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
             startActivity(Intent.createChooser(share, "Share preset"));
         });
         submit.setOnClickListener(v -> {
+            if (Firebase.configured()) {
+                publishDialog(name, set, code);
+                return;
+            }
             String body = "**Preset:** " + name
                     + "\n**Flags:** " + set.length()
                     + "\n**Author:** (your name)\n\n" + code
@@ -1332,6 +1338,58 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
             dlg.dismiss();
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         });
+    }
+
+    /** Asks for a credit line, then queues the preset for review. */
+    private void publishDialog(String name, JSONObject set, String code) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+
+        TextView hint = Style.label(this,
+                "Queued for review: it shows up in Public list once it is approved. Nothing is "
+                        + "published instantly, and only the preset code and this name are sent.",
+                11.5f, Style.DIM, false);
+        hint.setLineSpacing(0, 1.12f);
+        box.addView(hint);
+
+        EditText author = new EditText(this);
+        author.setHint("your name or handle (optional)");
+        author.setHintTextColor(Style.DIM);
+        author.setTextColor(Style.TEXT);
+        author.setTextSize(12.5f);
+        author.setSingleLine(true);
+        author.setText(getSharedPreferences(PREFS, MODE_PRIVATE).getString("fb_author", ""));
+        author.setBackground(Style.round(this, Style.SURFACE_HI, 10, Style.STROKE));
+        author.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams authorLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        authorLp.topMargin = dp(10);
+        box.addView(author, authorLp);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Publish preset")
+                .setView(box)
+                .setPositiveButton("Publish", (d, w) -> {
+                    final String who = author.getText().toString().trim();
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString("fb_author", who).apply();
+                    setStatus("sending " + name + "…");
+                    io.execute(() -> {
+                        String error = null;
+                        try {
+                            Firebase.publish(this, name, who, code, set.length());
+                        } catch (Throwable t) {
+                            error = t.getMessage() == null ? t.toString() : t.getMessage();
+                        }
+                        final String bad = error;
+                        ui.post(() -> setStatus(bad == null
+                                ? name + " sent for review — it appears in Public list once approved"
+                                : "publish failed: " + bad));
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** Import from a code, or from any message that contains one. */
@@ -1429,7 +1487,8 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
             JSONArray list = null;
             String error = null;
             try {
-                list = PresetCode.publicIndex();
+                list = Firebase.configured() ? Firebase.list(this, false)
+                        : PresetCode.publicIndex();
             } catch (Throwable t) {
                 error = t.getMessage();
             }
@@ -1444,8 +1503,9 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
                 }
                 if (items.length() == 0) {
                     TextView empty = Style.label(this,
-                            "Nobody has contributed yet.\nOpen any preset → ⤴ → Submit to the "
-                                    + "public list.", 12, Style.DIM, false);
+                            "Nobody has contributed yet.\nOpen any preset → ⤴ → "
+                                    + (Firebase.configured() ? "Publish" : "Submit")
+                                    + " to the public list.", 12, Style.DIM, false);
                     empty.setLineSpacing(0, 1.15f);
                     empty.setPadding(0, dp(16), 0, dp(10));
                     box.addView(empty);

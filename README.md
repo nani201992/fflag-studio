@@ -123,10 +123,11 @@ a QR-sized paste.
 * **Copy** / **Share** — send it anywhere.
 * **Import code…** — paste the code, or a whole message that contains one. Every key goes through
   the Rust engine; refused keys are reported and the rest are saved as a preset under its own name.
-* **Submit to the public list** — opens a GitHub issue with the code already filled in. Merged
-  entries land in [`presets/index.json`](presets/index.json), and **Public list** in the app shows
-  them: name, author, flag count, tap to merge. Nothing is uploaded by the app; submission is a
-  pull request by hand, so the list cannot be spammed.
+* **Publish to the public list** — sends the code, its name and an optional credit line to the
+  project's Firestore queue, and **Public list** shows what has been approved: name, author, flag
+  count, tap to merge. Nothing appears instantly — each preset is approved by hand, so the list
+  cannot be flooded, and the queue itself is unreadable from the app. Setup and the exact rules are
+  in [`presets/README.md`](presets/README.md).
 
 A shared code is just flags — applying it is the same as typing those flags yourself, with the same
 risks. The import never applies anything: it saves a preset, and only `Apply` writes to the device.
