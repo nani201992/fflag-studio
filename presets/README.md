@@ -45,6 +45,7 @@ Rejecting is just deleting the submission.
 
 * **Spark:** 50k reads, 20k writes, 20k deletes per day, 1 GiB stored. Over that, operations fail
   until the quota resets — no invoice, because there is no billing account.
+* Presets can be up to 60,000 characters (roughly 8,000 flags), names and credit lines 60.
 * The app caches the list for an hour, so one open costs at most 100 reads.
 * Anonymous auth is a speed bump, not a wall: anyone can mint a UID with the public key. That is why
   the write target is a collection nobody can read, and why approvals are manual.

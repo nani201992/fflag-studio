@@ -1383,12 +1383,34 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
                             error = t.getMessage() == null ? t.toString() : t.getMessage();
                         }
                         final String bad = error;
-                        ui.post(() -> setStatus(bad == null
-                                ? name + " sent for review — it appears in Public list once approved"
-                                : "publish failed: " + bad));
+                        ui.post(() -> {
+                            if (bad != null) {
+                                showPublishError(bad);
+                                return;
+                            }
+                            setStatus(name + " sent for review — it appears in Public list once"
+                                    + " approved");
+                        });
                     });
                 })
                 .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The refusal, readable and copyable rather than one truncated status line. */
+    private void showPublishError(String message) {
+        setStatus("publish failed");
+        TextView text = Style.label(this, message, 12, Style.TEXT, false);
+        text.setTextIsSelectable(true);
+        text.setLineSpacing(0, 1.12f);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setPadding(dp(18), dp(12), dp(18), 0);
+        scroll.addView(text);
+        new AlertDialog.Builder(this)
+                .setTitle("Publish failed")
+                .setView(scroll)
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Copy", (d, w) -> clip(message))
                 .show();
     }
 

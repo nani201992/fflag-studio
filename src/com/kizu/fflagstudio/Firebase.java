@@ -31,6 +31,12 @@ final class Firebase {
     private static final String DOC = "/databases/(default)/documents/";
     private static final long CACHE_MS = 60 * 60 * 1000L;
 
+    /** Must match presets/firestore.rules; checked first so a refusal names the field. */
+    private static final int NAME_MAX = 60;
+    private static final int AUTHOR_MAX = 60;
+    private static final int CODE_MAX = 60000;
+    private static final int FLAGS_MAX = 6000;
+
     private Firebase() {
     }
 
@@ -42,9 +48,31 @@ final class Firebase {
         return c.getSharedPreferences("fflagstudio", Context.MODE_PRIVATE);
     }
 
+    /** Why this preset cannot go to the public list, or null when it fits. */
+    static String problem(String name, String author, String code, int flags) {
+        if (name.length() > NAME_MAX) {
+            return "the name is " + name.length() + " characters; the public list allows "
+                    + NAME_MAX + ". Shorten it and save the preset again.";
+        }
+        if (author.length() > AUTHOR_MAX) {
+            return "the credit line is " + author.length() + " characters; the public list allows "
+                    + AUTHOR_MAX + ".";
+        }
+        if (code.length() > CODE_MAX) {
+            return "this preset is " + code.length() + " characters; the public list allows "
+                    + CODE_MAX + " (about 8000 flags).";
+        }
+        if (flags > FLAGS_MAX) {
+            return "this preset has " + flags + " flags; the public list allows " + FLAGS_MAX + ".";
+        }
+        return null;
+    }
+
     /** Queues a preset for review. Call off the main thread. */
     static void publish(Context c, String name, String author, String code, int flags)
             throws Exception {
+        String problem = problem(name, author, code, flags);
+        if (problem != null) throw new IllegalStateException(problem);
         JSONObject fields = new JSONObject()
                 .put("name", new JSONObject().put("stringValue", name))
                 .put("author", new JSONObject().put("stringValue", author))
@@ -124,7 +152,10 @@ final class Firebase {
             res = send("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + KEY,
                     "POST", "application/json", "{\"returnSecureToken\":true}", null);
         }
-        if (!"200".equals(res[0])) throw new IllegalStateException(explain(res[0], res[1]));
+        if (!"200".equals(res[0])) {
+            throw new IllegalStateException("sign-in failed (HTTP " + res[0] + "): "
+                    + detail(res[1]));
+        }
         JSONObject json = new JSONObject(res[1]);
         String fresh = json.optString("idToken", json.optString("id_token", ""));
         String nextRefresh = json.optString("refreshToken", json.optString("refresh_token", refresh));
@@ -174,19 +205,25 @@ final class Firebase {
     }
 
     private static String explain(String code, String body) {
-        String message = "";
-        try {
-            JSONObject error = new JSONObject(body).optJSONObject("error");
-            message = error == null ? "" : error.optString("message", "");
-        } catch (Throwable ignored) {
-        }
+        String message = detail(body);
         if ("403".equals(code)) {
-            return "the database refused the write — check the Firestore rules\n" + message;
+            return "the database refused the write\n" + message
+                    + "\n\nIf the preset fits the limits above, the rules in the console are older "
+                    + "than presets/firestore.rules.";
         }
         if ("401".equals(code)) return "sign-in rejected — is Anonymous auth enabled?\n" + message;
         if ("404".equals(code)) return "database not found — check the project id\n" + message;
         if ("429".equals(code)) return "quota reached for today — try tomorrow\n" + message;
         return "HTTP " + code + ": " + (message.isEmpty() ? body : message);
+    }
+
+    private static String detail(String body) {
+        try {
+            JSONObject error = new JSONObject(body).optJSONObject("error");
+            if (error != null) return error.optString("message", "");
+        } catch (Throwable ignored) {
+        }
+        return body.length() > 300 ? body.substring(0, 300) : body;
     }
 
     private static String sha256(String text) throws Exception {

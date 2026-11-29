@@ -15,16 +15,16 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['name', 'author', 'code', 'flags'])
         && request.resource.data.name is string
-        && request.resource.data.name.size() <= 40
+        && request.resource.data.name.size() <= 60
         && request.resource.data.author is string
-        && request.resource.data.author.size() <= 40
+        && request.resource.data.author.size() <= 60
         && request.resource.data.code is string
         && request.resource.data.code.size() >= 20
-        && request.resource.data.code.size() <= 12000
+        && request.resource.data.code.size() <= 60000
         && request.resource.data.code.matches('^FFS1:[A-Za-z0-9_-]+$')
         && request.resource.data.flags is int
         && request.resource.data.flags > 0
-        && request.resource.data.flags <= 5000;
+        && request.resource.data.flags <= 6000;
       allow read, update, delete: if false;
     }
 
