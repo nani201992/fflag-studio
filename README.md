@@ -175,19 +175,40 @@ Only the question and your matching flags leave the phone; nothing is applied un
 ## Updates
 
 When a release newer than the installed build exists, a violet banner appears under the action row:
-`Update v0.14 ready — tap to install`. The banner is hidden when you are current; **Update** still
-checks on demand and reports `vX is the latest`.
+`Update v0.14 available — tap to verify`. The banner is hidden when you are current; **Update**
+still checks on demand and reports `vX is the latest`.
 
 Each release carries a **universal APK** plus **one APK per ABI**. The updater downloads the one
 matching the device (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`), so an update is ~200–230 KB
-instead of ~700 KB, and installs it through Shizuku as uid 2000:
+instead of ~700 KB.
 
-1. the file is written to the app's external files dir and `pm install -r <path>` runs as uid 2000,
-   so nothing is copied through the Shizuku channel;
-2. if the shell cannot read that path, it falls back to pushing the APK as base64 over Shizuku's
-   stdin — slower, but it always works.
+Tapping the banner downloads the file and checks it **before** anything is installed. It refuses the
+file — and deletes it — unless all of these hold:
 
-Either way there is no "unknown sources" prompt and no file manager.
+- the download is HTTPS and comes from `github.com`, `objects.githubusercontent.com` or
+  `release-assets.githubusercontent.com`;
+- its length and SHA-256 match the asset GitHub's API publishes for that release;
+- the package name inside the APK is `com.kizu.fflagstudio` and its versionCode is higher than the
+  installed one;
+- it is signed by the **same certificate** as the build already on the phone.
+
+Only then does a dialog appear, showing the version, size, SHA-256, and signing certificate
+fingerprint that were read out of the downloaded file. Nothing installs until you press **Install**,
+and **Cancel** deletes the download. The install itself is `pm install -r` as uid 2000 through
+Shizuku, which is why there is no "unknown sources" prompt and no file manager — and also why the
+dialog tells you what it verified, since Android's own installer screen never gets a say.
+
+### Verify the signing certificate
+
+Every official build is signed with the same certificate. Its SHA-256 fingerprint is:
+
+```
+1A:BF:8F:19:81:4F:AD:98:F3:B4:39:32:AD:F2:BA:1F:74:25:97:7A:DF:6A:D2:31:D7:7D:C8:D2:2B:60:C9:03
+```
+
+Tap the `v0.28` chip in the header to see the fingerprint of the build you are running, or run
+`apksigner verify --print-certs FFlagStudio-0.28.apk` on the file. If it does not match, it is not
+an official build — do not install it and do not trust its updater.
 
 ## Import rules
 

@@ -88,8 +88,8 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
     private DeviceProfile profile;
     private TextView footer;
     /** newest release tag when it is ahead of this build, else null */
-    private String pendingUpdate;
-    private String pendingUpdateUrl;
+    private Updater.Release pendingRelease;
+    private Updater.Verified verifiedUpdate;
     /** device content as last read or written; null until we know it */
     private TreeMap<String, String> baseline;
     private boolean dirty;
@@ -269,7 +269,7 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         updateBanner.setBackground(Style.ripple(this, Style.round(this, Style.ACCENT, 13), 13));
         updateBanner.setPadding(dp(14), dp(12), dp(14), dp(12));
         updateBanner.setVisibility(View.GONE);
-        updateBanner.setOnClickListener(v -> installUpdate());
+        updateBanner.setOnClickListener(v -> startUpdate());
         LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bannerLp.topMargin = dp(6);
@@ -322,7 +322,7 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         footer = Style.label(this, "", 10.5f, 0xFF6C6C7A, false);
         footer.setPadding(0, dp(6), 0, 0);
         footer.setOnClickListener(v -> {
-            if (pendingUpdate != null) installUpdate();
+            if (pendingRelease != null) startUpdate();
         });
         root.addView(footer);
         footerRefresh();
@@ -356,6 +356,7 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         TextView chip = Style.label(this, "v" + versionName(), 10.5f, Style.ACCENT_TEXT, true);
         chip.setBackground(Style.round(this, Style.ACCENT_SOFT, 9));
         chip.setPadding(dp(9), dp(5), dp(9), dp(5));
+        chip.setOnClickListener(v -> showBuildDetails());
         card.addView(chip);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1027,10 +1028,10 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
     private void footerRefresh() {
         if (footer == null) return;
         if (updateBanner != null) {
-            boolean has = pendingUpdate != null;
+            boolean has = pendingRelease != null;
             updateBanner.setVisibility(has ? View.VISIBLE : View.GONE);
             if (has) {
-                updateBanner.setText("Update " + pendingUpdate + " ready — tap to install");
+                updateBanner.setText("Update " + pendingRelease.tag + " available — tap to verify");
             }
         }
         StringBuilder text = new StringBuilder();
@@ -1047,8 +1048,7 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
             try {
                 Updater.Release release = Updater.latest();
                 if (Updater.newer(release.tag, versionName())) {
-                    pendingUpdate = release.tag;
-                    pendingUpdateUrl = release.apkUrl;
+                    pendingRelease = release;
                     ui.post(() -> {
                         footerRefresh();
                         if (interactive) {
@@ -1064,22 +1064,98 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         });
     }
 
-    private void installUpdate() {
+    /** Download and verify first, then show what was checked; nothing is installed without a tap. */
+    private void startUpdate() {
         if (!ShizukuShell.granted()) {
-            setStatus("grant Shizuku first");
+            setStatus("grant Shizuku first — it is what installs the update");
+            ShizukuShell.request(REQ_SHIZUKU);
             return;
         }
-        final String url = pendingUpdateUrl;
-        final String tag = pendingUpdate;
-        setStatus("downloading " + tag + "…");
+        if (verifiedUpdate != null) {
+            showUpdateDialog(verifiedUpdate);
+            return;
+        }
+        final Updater.Release release = pendingRelease;
+        if (release == null) return;
+        setStatus("downloading " + release.tag + "…");
         io.execute(() -> {
             try {
-                String out = Updater.install(url, MainActivity.this);
-                ui.post(() -> setStatus("installed " + tag + " (" + out + ") — open the app again"));
+                final Updater.Verified verified = Updater.fetch(release, MainActivity.this);
+                ui.post(() -> {
+                    verifiedUpdate = verified;
+                    setStatus("verified " + verified.tag + " — confirm to install");
+                    showUpdateDialog(verified);
+                });
+            } catch (Throwable t) {
+                ui.post(() -> showFailure("Update refused", t));
+            }
+        });
+    }
+
+    /** Every line is a fact read out of the downloaded file, not a promise. */
+    private void showUpdateDialog(final Updater.Verified verified) {
+        String body = "v" + verified.versionName + " · versionCode " + verified.versionCode
+                + "\n" + (verified.size / 1024) + " KB from github.com"
+                + "\n\nSHA-256\n" + verified.sha256
+                + "\n\nSigning certificate SHA-256\n" + verified.signer
+                + "\n\nChecked before this dialog appeared: the file matches the SHA-256 GitHub"
+                + " publishes for the release, its package is " + getPackageName()
+                + ", its versionCode is higher than this build, and it is signed by the same"
+                + " certificate as the app you have now."
+                + "\n\nIt installs as uid 2000 through Shizuku, so Android's own installer screen"
+                + " is skipped. If that certificate is not the one listed in the repo's README,"
+                + " press Cancel.";
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Install " + verified.tag + "?")
+                    .setMessage(body)
+                    .setPositiveButton("Install", (d, w) -> installVerified(verified))
+                    .setNegativeButton("Cancel", (d, w) -> {
+                        verified.file.delete();
+                        verifiedUpdate = null;
+                        setStatus("");
+                    })
+                    .show();
+        } catch (Throwable t) {
+            showFailure("Update refused", t);
+        }
+    }
+
+    private void installVerified(final Updater.Verified verified) {
+        setStatus("installing " + verified.tag + "…");
+        io.execute(() -> {
+            try {
+                String out = Updater.install(verified, MainActivity.this);
+                ui.post(() -> setStatus("installed " + verified.tag + " (" + out + ") — open the app again"));
             } catch (Throwable t) {
                 ui.post(() -> showFailure("Update failed", t));
             }
         });
+    }
+
+    /** Tapping the version chip: the build's own signing certificate, for comparison by eye. */
+    private void showBuildDetails() {
+        String signer = Updater.signerFingerprint(this);
+        String abi = android.os.Build.SUPPORTED_ABIS.length > 0
+                ? android.os.Build.SUPPORTED_ABIS[0] : "?";
+        final String detail = "FFlag Studio v" + versionName() + " (" + abi + ")\n"
+                + getPackageName() + "\n\nSigning certificate SHA-256\n"
+                + (signer == null ? "unavailable" : signer)
+                + "\n\nThe updater only installs an APK carrying this exact certificate.";
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Build")
+                    .setMessage(detail)
+                    .setPositiveButton("OK", null)
+                    .setNeutralButton("Copy", (d, w) -> {
+                        ClipboardManager cb =
+                                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cb != null) cb.setPrimaryClip(ClipData.newPlainText("fflag build", detail));
+                        Toast.makeText(this, "copied", Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        } catch (Throwable ignored) {
+        }
     }
 
     private String displayName(Uri uri) {
