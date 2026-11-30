@@ -15,6 +15,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.List;
 
 /**
@@ -98,6 +101,7 @@ final class AskAi {
         row.addView(add, halfLp2);
 
         final TextView send = Style.pill(act, "Send", true);
+        final TextView fresh = Style.pill(act, "New", false);
         final TextView setup = Style.pill(act, "Setup…", false);
         LinearLayout buttons = new LinearLayout(act);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -105,6 +109,11 @@ final class AskAi {
         sendLp.topMargin = host.dp(10);
         sendLp.rightMargin = host.dp(4);
         buttons.addView(send, sendLp);
+        LinearLayout.LayoutParams freshLp = new LinearLayout.LayoutParams(0, host.dp(42), 1f);
+        freshLp.topMargin = host.dp(10);
+        freshLp.leftMargin = host.dp(4);
+        freshLp.rightMargin = host.dp(4);
+        buttons.addView(fresh, freshLp);
         LinearLayout.LayoutParams setupLp = new LinearLayout.LayoutParams(0, host.dp(42), 1f);
         setupLp.topMargin = host.dp(10);
         setupLp.leftMargin = host.dp(4);
@@ -122,6 +131,12 @@ final class AskAi {
 
         final String[] suggestion = {null};
 
+        if (Ai.history(act).length() > 0) {
+            answer.setText(render(Ai.history(act)));
+            answerScroll.setVisibility(View.VISIBLE);
+            copy.setVisibility(View.VISIBLE);
+        }
+
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("answer", answer.getText()));
@@ -131,6 +146,15 @@ final class AskAi {
             if (suggestion[0] == null) return;
             host.aiSuggested(suggestion[0]);
             dlg.dismiss();
+        });
+        fresh.setOnClickListener(v -> {
+            Ai.clearHistory(act);
+            suggestion[0] = null;
+            answer.setText("");
+            answerScroll.setVisibility(View.GONE);
+            copy.setVisibility(View.GONE);
+            add.setVisibility(View.GONE);
+            status.setText(quota(act));
         });
         setup.setOnClickListener(v -> {
             dlg.dismiss();
@@ -168,7 +192,7 @@ final class AskAi {
                         status.setText(bad);
                         return;
                     }
-                    answer.setText(ok);
+                    answer.setText(render(Ai.history(act)));
                     answerScroll.setVisibility(View.VISIBLE);
                     copy.setVisibility(View.VISIBLE);
                     suggestion[0] = jsonBlock(ok);
@@ -177,6 +201,19 @@ final class AskAi {
                 });
             }).start();
         });
+    }
+
+    /** "You / AI" blocks, oldest first, straight from the stored transcript. */
+    private static String render(JSONArray messages) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.optJSONObject(i);
+            if (message == null) continue;
+            if (text.length() > 0) text.append("\n\n");
+            text.append("assistant".equals(message.optString("role")) ? "AI" : "You").append('\n');
+            text.append(message.optString("content"));
+        }
+        return text.toString();
     }
 
     private static String quota(Activity act) {

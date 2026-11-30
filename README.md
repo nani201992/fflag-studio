@@ -160,6 +160,10 @@ as a `json` block; **Add flags** passes each one through the Rust engine first, 
 never reaches your set — and a key that passes still only proves it is well-formed, not that it does
 anything.
 
+The dialog is a conversation, not a single question. The last 8 exchanges stay on the phone and go
+with every new question, so "and what about the fps one?" works, and the thread is still there after
+you close the dialog or restart the app. **New** forgets it. Nothing is stored on the server.
+
 Limits are enforced on the device so one runaway session cannot drain a key: one question every
 5 s, 20 per hour, 100 per day, with the remainder shown under the button. Server errors are shown
 as the server sent them — `401` key rejected, `402` no credits, `404` endpoint or model not found,

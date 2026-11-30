@@ -39,6 +39,12 @@ final class Ai {
     private static final long MIN_GAP_MS = 5000L;
     private static final String PREFS = "fflagstudio";
     private static final String KEY = "ai_key";
+    private static final String HISTORY = "ai_history";
+    /** 8 exchanges; older turns are dropped so the request cannot grow without bound. */
+    private static final int HISTORY_MAX = 16;
+    private static final int HISTORY_CHARS = 4000;
+    /** Ceiling on the whole transcript, so a chat cannot make every request more expensive. */
+    private static final int HISTORY_BUDGET = 12000;
 
     private static final String SYSTEM =
             "You are the FastFlag assistant inside FFlag Studio, an Android editor for Roblox's\n"
@@ -114,6 +120,47 @@ final class Ai {
                 .putString("ai_model", model.trim().isEmpty() ? DEFAULT_MODEL : model.trim())
                 .putString(KEY, key.trim())
                 .apply();
+    }
+
+    /** The conversation so far, oldest first: [{"role":"user"|"assistant","content":...}]. */
+    static JSONArray history(Context c) {
+        try {
+            return new JSONArray(prefs(c).getString(HISTORY, "[]"));
+        } catch (Throwable t) {
+            return new JSONArray();
+        }
+    }
+
+    static void clearHistory(Context c) {
+        prefs(c).edit().remove(HISTORY).apply();
+    }
+
+    private static void appendHistory(Context c, String question, String answer)
+            throws Exception {
+        String ask = clip(question);
+        String reply = clip(answer);
+        JSONArray old = history(c);
+        // walk backwards so the newest turns survive both the count and the size budget
+        java.util.List<JSONObject> kept = new java.util.ArrayList<>();
+        int budget = ask.length() + reply.length();
+        for (int i = old.length() - 1; i >= 0 && kept.size() < HISTORY_MAX - 2; i--) {
+            JSONObject message = old.optJSONObject(i);
+            if (message == null) continue;
+            int length = message.optString("content").length();
+            if (budget + length > HISTORY_BUDGET) break;
+            budget += length;
+            kept.add(0, message);
+        }
+        JSONArray out = new JSONArray();
+        for (JSONObject message : kept) out.put(message);
+        out.put(new JSONObject().put("role", "user").put("content", ask));
+        out.put(new JSONObject().put("role", "assistant").put("content", reply));
+        prefs(c).edit().putString(HISTORY, out.toString()).apply();
+    }
+
+    private static String clip(String text) {
+        return text.length() <= HISTORY_CHARS ? text
+                : text.substring(0, HISTORY_CHARS) + " …(cut)";
     }
 
     /** Opencode needs a key; a local OpenAI-compatible server usually does not. */
@@ -272,6 +319,11 @@ final class Ai {
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system")
                 .put("content", SYSTEM + "\n\nWhat the user has right now:\n" + context));
+        JSONArray past = history(c);
+        for (int i = 0; i < past.length(); i++) {
+            JSONObject message = past.optJSONObject(i);
+            if (message != null) messages.put(message);
+        }
         messages.put(new JSONObject().put("role", "user").put("content", question));
 
         JSONObject body = new JSONObject()
@@ -296,6 +348,7 @@ final class Ai {
                 : choice.optString("text", "");
         if (text.trim().isEmpty()) throw new IllegalStateException("empty answer — try rephrasing");
 
+        appendHistory(c, question, text.trim());
         record(c, System.currentTimeMillis());
         return text.trim();
     }
