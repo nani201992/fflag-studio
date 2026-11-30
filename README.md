@@ -188,13 +188,15 @@ file — and deletes it — unless all of these hold:
 
 - the download is HTTPS and comes from `github.com`, `objects.githubusercontent.com` or
   `release-assets.githubusercontent.com`;
-- its length and SHA-256 match the asset GitHub's API publishes for that release;
+- its length and SHA-256 match the asset GitHub's API publishes for that release — a release that
+  publishes no SHA-256 is refused outright rather than trusted by default;
 - the package name inside the APK is `com.kizu.fflagstudio` and its versionCode is higher than the
   installed one;
 - it is signed by the **same certificate** as the build already on the phone.
 
 Only then does a dialog appear, showing the version, size, SHA-256, and signing certificate
-fingerprint that were read out of the downloaded file. Nothing installs until you press **Install**,
+fingerprint that were read out of the downloaded file. The file is hashed a second time
+immediately before `pm install`, so replacing it while the dialog sits open does not work either. Nothing installs until you press **Install**,
 and **Cancel** deletes the download. The install itself is `pm install -r` as uid 2000 through
 Shizuku, which is why there is no "unknown sources" prompt and no file manager — and also why the
 dialog tells you what it verified, since Android's own installer screen never gets a say.
@@ -317,8 +319,11 @@ and links them against `ndk-multilib`'s bionic sysroots; arm64 uses the prebuilt
 `build.sh` itself is the whole pipeline: `aapt2 compile` → `aapt2 link --java` → `javac` → `d8` → zip
 `classes.dex` + `lib/arm64-v8a/libfflagcore.so` → `apksigner`.
 
-Signing uses `~/apkbuild/debug.keystore`; replace it (and the `--ks-*` flags) for anything you
-intend to publish.
+Signing uses `~/apkbuild/debug.keystore` and the password from `KEYPASS` or
+`~/.config/fflagstudio/keystore.pass` — neither the key nor its password is in this repo. Point
+`KS`/`KEYPASS` at your own key for anything you intend to publish: the app only ever updates itself
+from an APK signed by the same certificate as the build already installed, so a different key means
+a different app.
 
 ## Repo layout
 

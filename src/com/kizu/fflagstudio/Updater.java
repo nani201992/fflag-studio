@@ -154,13 +154,17 @@ final class Updater {
      */
     static Verified fetch(Release release, Context ctx) throws Exception {
         checkUrl(release.apkUrl);
+        if (release.sha256 == null || release.sha256.isEmpty()) {
+            throw new IllegalStateException("this release publishes no SHA-256 for its APK,"
+                    + " so nothing about the download can be checked — refusing");
+        }
         byte[] bytes = download(release.apkUrl);
         if (release.size > 0 && bytes.length != release.size) {
             throw new IllegalStateException("size mismatch: got " + bytes.length
                     + " bytes, the release publishes " + release.size);
         }
         String sha = sha256(bytes);
-        if (release.sha256 != null && !release.sha256.equalsIgnoreCase(sha)) {
+        if (!release.sha256.equalsIgnoreCase(sha)) {
             throw new IllegalStateException("SHA-256 mismatch — this is not the published file\n"
                     + "got  " + sha + "\nwant " + release.sha256);
         }
@@ -198,13 +202,19 @@ final class Updater {
         if (!file.exists() || file.length() != verified.size) {
             throw new IllegalStateException("the verified APK is gone — check for updates again");
         }
+        byte[] apk = bytes(new java.io.FileInputStream(file));
+        // the dialog can stay open for minutes, and on Android 10 and older another app with
+        // storage access could have rewritten this file in the meantime: hash it again
+        if (!sha256(apk).equalsIgnoreCase(verified.sha256)) {
+            file.delete();
+            throw new IllegalStateException("the APK changed after it was checked — refusing to install it");
+        }
         // Fast path: hand the file over where shell can read it and let pm read it directly.
         // Pushing ~1 MB of base64 through Shizuku's stdin is what made updates slow.
         String direct = ShizukuShell.run("out=$(pm install -r '" + file.getAbsolutePath()
                 + "' 2>&1); printf '%s' \"$out\"");
         if (direct.contains("Success")) return "Success";
 
-        byte[] apk = bytes(new java.io.FileInputStream(file));
         ShizukuShell.runWithInput("base64 -d > " + TMP, Base64.encodeToString(apk, Base64.NO_WRAP));
         String size = ShizukuShell.run("stat -c %s " + TMP).trim();
         if (!size.equals(String.valueOf(apk.length))) {

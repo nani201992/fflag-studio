@@ -39,8 +39,14 @@ for pair in $ABIS; do
 done
 [ "$built" = 1 ] || { echo "no arm64 libfflagcore.so — build it first (see README)"; exit 1; }
 
+# The signing key and its password are not in this repo. Rebuilds sign with their own key;
+# an official build needs the matching keystore and password.
+KS="$HOME/apkbuild/debug.keystore"
+KEYPASS="${KEYPASS:-$(cat "$HOME/.config/fflagstudio/keystore.pass" 2>/dev/null)}"
+[ -n "$KEYPASS" ] || { echo "no signing password: set KEYPASS or write ~/.config/fflagstudio/keystore.pass"; exit 1; }
+
 java -jar "$T/apksigner.jar" sign \
-	--ks "$HOME/apkbuild/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+	--ks "$KS" --ks-pass "pass:$KEYPASS" --key-pass "pass:$KEYPASS" \
 	--min-sdk-version 26 --out out/app.apk out/base.apk
 
 # Per-ABI APKs: what the in-app updater downloads (the universal one above is for sideloading).
@@ -53,7 +59,7 @@ for pair in $ABIS; do
 		zip -q -d out/variant.apk "lib/$other/*" 2>/dev/null || true
 	done
 	java -jar "$T/apksigner.jar" sign \
-		--ks "$HOME/apkbuild/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+		--ks "$KS" --ks-pass "pass:$KEYPASS" --key-pass "pass:$KEYPASS" \
 		--min-sdk-version 26 --out "out/FFlagStudio-$VERSION-$abi.apk" out/variant.apk
 	rm -f out/variant.apk
 done
