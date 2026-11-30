@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/nani201992/fflag-studio/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nani201992/fflag-studio?label=release&color=7c5cff"></a>
+  <a href="https://github.com/nani201992/fflag-studio/releases/latest/download/FFlagStudio.apk"><img alt="Download the latest APK" src="https://img.shields.io/badge/download-APK-7c5cff?logo=android&logoColor=white"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84">
   <img alt="No root" src="https://img.shields.io/badge/root-not%20required-4ade80">
   <img alt="arm64" src="https://img.shields.io/badge/arch-arm64-8f8f9d">
@@ -342,6 +343,16 @@ rust/                      libfflagcore: parse/validate/canonicalise (+ 6 tests)
 `versionName` lives in `AndroidManifest.xml`, is shown in the header chip and the footer, and
 appears in failure reports. Each fix bumps it by 0.1 and the APK is named
 `FFlagStudio-<version>.apk`, so a screenshot always identifies the build.
+
+Every release also carries the universal APK under the **fixed name `FFlagStudio.apk`**, which is
+what the README's download badge points at:
+
+```
+https://github.com/nani201992/fflag-studio/releases/latest/download/FFlagStudio.apk
+```
+
+That URL only works while each new release keeps uploading an asset with that exact name — if it is
+missing, the badge 404s instead of failing silently.
 
 ## License
 
