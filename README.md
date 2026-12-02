@@ -330,6 +330,7 @@ a different app.
 ```
 AndroidManifest.xml        package, permissions, Shizuku provider, adaptive icon, version
 build.sh                   aapt2 + javac + d8 + apksigner pipeline
+CHANGELOG.md               every release, in Added / Changed / Fixed / Security form
 res/                       adaptive icon (vector + monochrome) and colours
 docs/                      README assets: logo, screenshot, Shizuku video
 src/com/kizu/fflagstudio/
@@ -339,7 +340,7 @@ src/com/kizu/fflagstudio/
   Core.java                JNI bridge to the Rust engine
   ShizukuShell.java        Shizuku binder shell (run, run with stdin)
   Updater.java             GitHub release check + install through Shizuku
-rust/                      libfflagcore: parse/validate/canonicalise (+ 6 tests)
+rust/                      libfflagcore: parse/validate/canonicalise (+ 7 tests)
   build-android.sh         cross-builds the engine for arm64, armv7, x86_64 and i686
 ```
 
@@ -358,6 +359,12 @@ https://github.com/nani201992/fflag-studio/releases/latest/download/FFlagStudio.
 
 That URL only works while each new release keeps uploading an asset with that exact name — if it is
 missing, the badge 404s instead of failing silently.
+
+## Changelog
+
+[`CHANGELOG.md`](CHANGELOG.md) lists every release with **Added**, **Changed**, **Fixed**,
+**Removed** and **Security** sections. The GitHub release page for a version carries that version's
+section verbatim, so the two never disagree.
 
 ## License
 
