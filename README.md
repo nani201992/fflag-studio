@@ -213,6 +213,19 @@ Tap the `v0.28` chip in the header to see the fingerprint of the build you are r
 `apksigner verify --print-certs FFlagStudio-0.28.apk` on the file. If it does not match, it is not
 an official build — do not install it and do not trust its updater.
 
+## Feedback
+
+The footer line ends with **Feedback**. It opens a dialog with a message box, an optional email or
+Discord name to reply to, and up to three files; screenshots are shrunk to 1600 px and re-encoded
+before they are sent, and every file is capped at 900 KB.
+
+Attached automatically: app version, device model and Android version. Nothing else.
+
+Reports go to a create-only Firestore queue (`/feedback` and one document per file in
+`/feedback_files`). A client can create there and can never read, change or delete, so only the
+maintainer sees them — same shape as the preset queue: no server of ours, no account, no Cloud
+Function.
+
 ## Import rules
 
 Real flag packs are messy, so an import keeps every valid key and reports the rest instead of

@@ -8,6 +8,16 @@ There is no 1.0 yet: every release bumps the minor number by 0.1, and the APK fo
 always `FFlagStudio-<version>.apk` (plus `FFlagStudio.apk` for the universal build). The GitHub
 release page for a version carries the same section as this file.
 
+## [0.30] — 2026-12-03
+
+### Added
+- In-app feedback: a **Feedback** link in the footer opens a dialog with a message, an optional reply
+  address and up to three files. Screenshots are shrunk to 1600 px and re-encoded before sending.
+- App version, device model and Android version are attached automatically; nothing else is.
+### Security
+- Feedback and its attachments are create-only collections: a client can write but never read,
+  change or delete, so a report is visible only through the moderation dashboard.
+
 ## [0.29] — 2026-11-30
 
 ### Security

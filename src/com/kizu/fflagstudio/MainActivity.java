@@ -319,12 +319,23 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         listLp.topMargin = dp(6);
         root.addView(list, listLp);
 
+        LinearLayout footerRow = new LinearLayout(this);
+        footerRow.setOrientation(LinearLayout.HORIZONTAL);
+        footerRow.setGravity(Gravity.CENTER_VERTICAL);
         footer = Style.label(this, "", 10.5f, 0xFF6C6C7A, false);
-        footer.setPadding(0, dp(6), 0, 0);
         footer.setOnClickListener(v -> {
             if (pendingRelease != null) startUpdate();
         });
-        root.addView(footer);
+        footerRow.addView(footer, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView feedbackBtn = Style.label(this, "Feedback", 11f, Style.ACCENT_TEXT, true);
+        feedbackBtn.setPadding(dp(10), dp(6), dp(0), dp(6));
+        feedbackBtn.setOnClickListener(v -> Feedback.show(this));
+        footerRow.addView(feedbackBtn);
+        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        footerLp.topMargin = dp(6);
+        root.addView(footerRow, footerLp);
         footerRefresh();
         return root;
     }
@@ -949,6 +960,10 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == Feedback.REQ_FILES) {
+            if (resultCode == RESULT_OK) Feedback.onFiles(data);
+            return;
+        }
         if (requestCode != REQ_JSON || resultCode != RESULT_OK) return;
         Uri uri = data == null ? null : data.getData();
         if (uri == null) return;
@@ -1037,7 +1052,7 @@ public class MainActivity extends Activity implements FlagAdapter.Host, AskAi.Ho
         StringBuilder text = new StringBuilder();
         text.append("v").append(versionName());
         if (profile != null) text.append(" · ").append(profile.label);
-        text.append(" · writes ").append(FLAG_FILE).append(" through Shizuku (uid 2000, no root)");
+        text.append(" · no root · writes via Shizuku (uid 2000)");
         footer.setText(text.toString());
     }
 

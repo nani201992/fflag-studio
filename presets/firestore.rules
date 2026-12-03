@@ -33,6 +33,46 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Feedback: create only, from the app. Nobody can read the queue or the attachments from a
+    // client, so a reporter's message and screenshots are only visible to the service account the
+    // dashboard uses.
+    match /feedback/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(
+             ['text', 'contact', 'device', 'android', 'version', 'files', 'at'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 4000
+        && request.resource.data.contact is string
+        && request.resource.data.contact.size() <= 120
+        && request.resource.data.device is string
+        && request.resource.data.device.size() <= 80
+        && request.resource.data.android is string
+        && request.resource.data.android.size() <= 40
+        && request.resource.data.version is string
+        && request.resource.data.version.size() <= 20
+        && request.resource.data.files is int
+        && request.resource.data.files >= 0
+        && request.resource.data.files <= 3
+        && request.resource.data.at is int;
+      allow read, update, delete: if false;
+    }
+
+    match /feedback_files/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['of', 'name', 'mime', 'size', 'data'])
+        && request.resource.data.of is string
+        && request.resource.data.of.size() == 32
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.mime is string
+        && request.resource.data.mime.size() <= 60
+        && request.resource.data.size is int
+        && request.resource.data.size <= 900000
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 1200000;
+      allow read, update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

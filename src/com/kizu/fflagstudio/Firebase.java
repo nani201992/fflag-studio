@@ -86,6 +86,18 @@ final class Firebase {
         if (!"200".equals(res[0])) throw new IllegalStateException(explain(res[0], res[1]));
     }
 
+    /** Creates one document in a client-writable collection; the rules allow create only. */
+    static void create(Context c, String collection, String id, JSONObject fields) throws Exception {
+        String[] res = send(BASE + PROJECT + DOC + collection + "?documentId=" + id + "&key=" + KEY,
+                "POST", "application/json",
+                new JSONObject().put("fields", fields).toString(), token(c));
+        if ("403".equals(res[0])) {
+            throw new IllegalStateException("the database refused the write\n" + detail(res[1])
+                    + "\n\nthe rules in the console are older than presets/firestore.rules");
+        }
+        if (!"200".equals(res[0])) throw new IllegalStateException(explain(res[0], res[1]));
+    }
+
     /** Approved presets, cached for an hour so opening the list is free. */
     static JSONArray list(Context c, boolean force) throws Exception {
         SharedPreferences p = prefs(c);
