@@ -38,16 +38,11 @@ service cloud.firestore {
     // dashboard uses.
     match /feedback/{id} {
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(
-             ['text', 'contact', 'device', 'android', 'version', 'files', 'at'])
+        && request.resource.data.keys().hasOnly(['text', 'contact', 'version', 'files', 'at'])
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 4000
         && request.resource.data.contact is string
         && request.resource.data.contact.size() <= 120
-        && request.resource.data.device is string
-        && request.resource.data.device.size() <= 80
-        && request.resource.data.android is string
-        && request.resource.data.android.size() <= 40
         && request.resource.data.version is string
         && request.resource.data.version.size() <= 20
         && request.resource.data.files is int

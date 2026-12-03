@@ -219,7 +219,12 @@ The footer line ends with **Feedback**. It opens a dialog with a message box, an
 Discord name to reply to, and up to three files; screenshots are shrunk to 1600 px and re-encoded
 before they are sent, and every file is capped at 900 KB.
 
-Attached automatically: app version, device model and Android version. Nothing else.
+<p align="center">
+  <img src="docs/feedback.png" width="300" alt="Send feedback dialog: message, optional reply address, one attached screenshot">
+</p>
+
+Attached automatically: the app version. Nothing else — no device model, no Android version, no
+account.
 
 Reports go to a create-only Firestore queue (`/feedback` and one document per file in
 `/feedback_files`). A client can create there and can never read, change or delete, so only the
@@ -345,7 +350,7 @@ AndroidManifest.xml        package, permissions, Shizuku provider, adaptive icon
 build.sh                   aapt2 + javac + d8 + apksigner pipeline
 CHANGELOG.md               every release, in Added / Changed / Fixed / Security form
 res/                       adaptive icon (vector + monochrome) and colours
-docs/                      README assets: logo, screenshot, Shizuku video
+docs/                      README assets: logo, screenshot, feedback dialog, Shizuku video
 src/com/kizu/fflagstudio/
   MainActivity.java        UI, autosave, apply/restart, presets, JSON, import, update banner
   FlagAdapter.java         recycled row list (1300 flags → ~10 row views)

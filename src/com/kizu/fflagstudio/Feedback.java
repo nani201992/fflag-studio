@@ -8,7 +8,6 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.util.Base64;
@@ -131,8 +130,7 @@ final class Feedback {
         root.addView(row, rowLp);
         showFiles();
 
-        status = Style.label(act, "App version, device and Android version are included automatically.",
-                11, Style.DIM, false);
+        status = Style.label(act, "Only the app version is sent with this.", 11, Style.DIM, false);
         status.setPadding(0, dp(10), 0, dp(2));
         root.addView(status);
 
@@ -226,9 +224,6 @@ final class Feedback {
         try {
             head.put("text", new JSONObject().put("stringValue", text));
             head.put("contact", new JSONObject().put("stringValue", replyTo));
-            head.put("device", new JSONObject().put("stringValue", device()));
-            head.put("android", new JSONObject().put("stringValue",
-                    "Android " + Build.VERSION.RELEASE + " (sdk " + Build.VERSION.SDK_INT + ")"));
             head.put("version", new JSONObject().put("stringValue", version()));
             head.put("files", new JSONObject().put("integerValue", String.valueOf(files.size())));
             head.put("at", new JSONObject().put("integerValue",
@@ -349,13 +344,6 @@ final class Feedback {
         }
         String last = uri.getLastPathSegment();
         return last == null ? "file" : last;
-    }
-
-    private String device() {
-        String maker = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
-        String model = Build.MODEL == null ? "" : Build.MODEL;
-        String text = (maker + " " + model).trim();
-        return text.length() > 80 ? text.substring(0, 80) : text;
     }
 
     private String version() {
