@@ -8,6 +8,13 @@ There is no 1.0 yet: every release bumps the minor number by 0.1, and the APK fo
 always `FFlagStudio-<version>.apk` (plus `FFlagStudio.apk` for the universal build). The GitHub
 release page for a version carries the same section as this file.
 
+## [0.31] — 2026-12-05
+
+### Added
+- After sending, the dialog stays open and shows the report that left the phone: the message and a
+  preview of each image. It replaces the short toast, so a report can be checked before the dialog
+  is closed.
+
 ## [0.30] — 2026-12-03
 
 ### Added
