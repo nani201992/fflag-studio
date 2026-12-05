@@ -165,12 +165,19 @@ final class Feedback {
 
         buildPreview(root);
 
-        ScrollView scroll = new ScrollView(act);
+        final ScrollView scroll = new ScrollView(act);
         scroll.addView(root);
-        int screen = act.getResources().getDisplayMetrics().heightPixels;
-        scroll.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(screen * 0.72f)));
         dialog = new AlertDialog.Builder(act).setView(scroll).create();
+        // The dialog wraps its content; only a form taller than the screen scrolls.
+        final int cap = Math.round(act.getResources().getDisplayMetrics().heightPixels * 0.78f);
+        final boolean[] clamped = {false};
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (clamped[0] || root.getHeight() <= cap) return;
+            clamped[0] = true;
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            lp.height = cap;
+            v.setLayoutParams(lp);
+        });
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(d -> { open = null; });
         if (dialog.getWindow() != null) {
