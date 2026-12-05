@@ -219,12 +219,16 @@ The footer line ends with **Feedback**. It opens a dialog with a message box, an
 Discord name to reply to, and up to three files; screenshots are shrunk to 1600 px and re-encoded
 before they are sent, and every file is capped at 900 KB.
 
+Under the buttons, a live preview shows the same report as it appears on the dashboard — the message
+you typed, the reply address, the app version, the time and the file count — so it is clear where
+the report goes and what it carries.
+
 <p align="center">
-  <img src="docs/feedback.png" width="300" alt="Send feedback dialog: message, optional reply address, one attached screenshot">
+  <img src="docs/feedback.png" width="300" alt="Send feedback dialog, with a live preview of the report as it appears on the dashboard">
 </p>
 
-Attached automatically: the app version. Nothing else — no device model, no Android version, no
-account.
+Attached automatically: the app version, the time and the number of files. Nothing else — no device
+model, no Android version, no account.
 
 Reports go to a create-only Firestore queue (`/feedback` and one document per file in
 `/feedback_files`). A client can create there and can never read, change or delete, so only the

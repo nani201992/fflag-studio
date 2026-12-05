@@ -9,13 +9,17 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -23,6 +27,9 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +62,9 @@ final class Feedback {
     private TextView status;
     private TextView send;
     private TextView attach;
+    private TextView previewText;
+    private TextView previewFiles;
+    private TextView previewContact;
 
     private Feedback(Activity act) {
         this.act = act;
@@ -103,12 +113,16 @@ final class Feedback {
 
         message = field(5);
         message.setHint("Your message");
+        message.addTextChangedListener(new Watcher(text -> updatePreview(text,
+                contact == null ? "" : contact.getText().toString().trim())));
         root.addView(message, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(118)));
 
         contact = field(1);
         contact.setHint("Email or Discord to reply to (optional)");
         contact.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        contact.addTextChangedListener(new Watcher(text -> updatePreview(
+                message == null ? "" : message.getText().toString().trim(), text.trim())));
         LinearLayout.LayoutParams contactLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
         contactLp.topMargin = dp(8);
@@ -149,13 +163,81 @@ final class Feedback {
         buttons.addView(send, sendLp);
         root.addView(buttons, buttonsLp);
 
-        dialog = new AlertDialog.Builder(act).setView(root).create();
+        buildPreview(root);
+
+        ScrollView scroll = new ScrollView(act);
+        scroll.addView(root);
+        int screen = act.getResources().getDisplayMetrics().heightPixels;
+        scroll.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(screen * 0.72f)));
+        dialog = new AlertDialog.Builder(act).setView(scroll).create();
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(d -> { open = null; });
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(Style.round(act, Style.SURFACE, 18));
         }
         dialog.show();
+    }
+
+    /** Shows the report as the dashboard receives it, under the form. */
+    private void buildPreview(LinearLayout root) {
+        TextView how = Style.label(act, "How it arrives", 12, Style.TEXT, true);
+        how.setPadding(0, dp(18), 0, dp(2));
+        root.addView(how);
+        TextView hint = Style.label(act,
+                "This is how the report appears on the dashboard. Version, time and file count "
+                        + "are added for you.",
+                11, Style.DIM, false);
+        hint.setPadding(0, 0, 0, dp(8));
+        root.addView(hint);
+
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Style.round(act, Style.SURFACE, 12, Style.STROKE));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+
+        previewText = Style.label(act, "(your message)", 12.5f, Style.DIM, false);
+        previewText.setMaxLines(4);
+        previewText.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(previewText);
+
+        LinearLayout chips = new LinearLayout(act);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams chipsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipsLp.topMargin = dp(8);
+        chips.addView(chip("v" + version()));
+        chips.addView(chip(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date())));
+        previewFiles = chip("no files");
+        chips.addView(previewFiles);
+        previewContact = chip("");
+        previewContact.setVisibility(View.GONE);
+        chips.addView(previewContact);
+        card.addView(chips, chipsLp);
+        root.addView(card);
+    }
+
+    private TextView chip(String text) {
+        TextView v = Style.label(act, text, 10.5f, Style.STATUS, false);
+        v.setBackground(Style.round(act, Style.SURFACE_HI, 8, Style.STROKE));
+        v.setPadding(dp(7), dp(3), dp(7), dp(3));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(6);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private void updatePreview(String text, String replyTo) {
+        if (previewText != null) {
+            boolean empty = text.isEmpty();
+            previewText.setText(empty ? "(your message)" : text);
+            previewText.setTextColor(empty ? Style.DIM : Style.TEXT);
+        }
+        if (previewContact != null) {
+            previewContact.setVisibility(replyTo.isEmpty() ? View.GONE : View.VISIBLE);
+            previewContact.setText(replyTo);
+        }
     }
 
     private EditText field(int lines) {
@@ -177,10 +259,13 @@ final class Feedback {
         if (files.isEmpty()) {
             attached.setText("No files");
             attached.setTextColor(Style.DIM);
+            if (previewFiles != null) previewFiles.setText("no files");
             return;
         }
         String first = names.isEmpty() ? "file" : names.get(0);
         attached.setText(files.size() == 1 ? first : first + " +" + (files.size() - 1));
+        if (previewFiles != null) previewFiles.setText(files.size() == 1 ? "1 file"
+                : files.size() + " files");
         attached.setTextColor(Style.ACCENT_TEXT);
         attached.setOnClickListener(v -> {
             files.clear();
@@ -384,4 +469,25 @@ final class Feedback {
     private int dp(int value) {
         return Style.dp(act, value);
     }
+}
+
+/** TextWatcher that forwards every change to one callback; d8 rejects anonymous subclasses. */
+final class Watcher implements TextWatcher {
+    interface Sink {
+        void text(String value);
+    }
+
+    private final Sink sink;
+
+    Watcher(Sink sink) {
+        this.sink = sink;
+    }
+
+    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+
+    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+        sink.text(s.toString());
+    }
+
+    @Override public void afterTextChanged(Editable s) { }
 }

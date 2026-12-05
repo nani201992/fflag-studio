@@ -15,6 +15,9 @@ release page for a version carries the same section as this file.
   address and up to three files. Screenshots are shrunk to 1600 px and re-encoded before sending.
 - The app version is attached automatically; nothing else is — no device model, no Android
   version, no account.
+- Under the form, a live preview shows the report as the dashboard receives it — the message, the
+  reply address, the app version, the time and the file count — so it is clear where the report goes
+  and what it carries.
 - The moderation dashboard shows an attached screenshot inline in the report, full card width, and
   opens it full size on tap. Other attachments stay a named file.
 ### Security
