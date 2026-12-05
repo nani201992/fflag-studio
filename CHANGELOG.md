@@ -15,6 +15,8 @@ release page for a version carries the same section as this file.
   address and up to three files. Screenshots are shrunk to 1600 px and re-encoded before sending.
 - The app version is attached automatically; nothing else is — no device model, no Android
   version, no account.
+- The moderation dashboard shows an attached screenshot inline in the report, full card width, and
+  opens it full size on tap. Other attachments stay a named file.
 ### Security
 - Feedback and its attachments are create-only collections: a client can write but never read,
   change or delete, so a report is visible only through the moderation dashboard.
