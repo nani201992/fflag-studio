@@ -219,11 +219,8 @@ The footer line ends with **Feedback**. It opens a dialog with a message box, an
 Discord name to reply to, and up to three files; screenshots are shrunk to 1600 px and re-encoded
 before they are sent, and every file is capped at 900 KB.
 
-After sending, the dialog stays open and shows the report that left the phone — the message and a
-preview of each attached image — instead of closing on a two-second toast.
-
 <p align="center">
-  <img src="docs/feedback.png" width="300" alt="Feedback sent: the dialog keeps the message and the attached screenshot after sending">
+  <img src="docs/feedback.png" width="300" alt="Send feedback dialog: message, optional reply address, one attached screenshot">
 </p>
 
 Attached automatically: the app version. Nothing else — no device model, no Android version, no

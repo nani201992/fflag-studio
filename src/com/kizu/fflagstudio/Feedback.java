@@ -15,9 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -237,8 +235,6 @@ final class Feedback {
         }
         final List<Uri> uris = new ArrayList<>(files);
         final List<String> labels = new ArrayList<>(names);
-        final List<String> mimes = new ArrayList<>();
-        final List<byte[]> blobs = new ArrayList<>();
         new Thread(() -> {
             try {
                 Firebase.create(act, "feedback", id, head);
@@ -247,8 +243,6 @@ final class Feedback {
                     act.runOnUiThread(() -> note("sending file " + (n + 1) + " of "
                             + uris.size() + "…", false));
                     byte[] data = prepare(uris.get(i), labels.get(i));
-                    blobs.add(data);
-                    mimes.add(mime(uris.get(i)));
                     JSONObject fields = new JSONObject()
                             .put("of", new JSONObject().put("stringValue", id))
                             .put("name", new JSONObject().put("stringValue", labels.get(i)))
@@ -259,7 +253,10 @@ final class Feedback {
                                     Base64.encodeToString(data, Base64.NO_WRAP)));
                     Firebase.create(act, "feedback_files", id + "-" + i, fields);
                 }
-                act.runOnUiThread(() -> sent(text, labels, mimes, blobs));
+                act.runOnUiThread(() -> {
+                    dismiss();
+                    Toast.makeText(act, "feedback sent — thanks", Toast.LENGTH_LONG).show();
+                });
             } catch (Throwable t) {
                 act.runOnUiThread(() -> {
                     busy(false);
@@ -268,82 +265,6 @@ final class Feedback {
                 });
             }
         }, "feedback").start();
-    }
-
-    /** Replaces the form with what was sent, so the report is visible after it leaves the phone. */
-    private void sent(String text, List<String> labels, List<String> mimes, List<byte[]> blobs) {
-        LinearLayout root = new LinearLayout(act);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(12));
-
-        root.addView(Style.label(act, "Feedback sent", 17, Style.TEXT, true));
-        TextView intro = Style.label(act, "Thanks — it is in the queue, and every one is read.",
-                12, Style.DIM, false);
-        intro.setPadding(0, dp(4), 0, dp(12));
-        root.addView(intro);
-
-        if (!text.isEmpty()) {
-            TextView body = Style.label(act, text, 13, Style.TEXT, false);
-            body.setTextIsSelectable(true);
-            body.setBackground(Style.round(act, Style.SURFACE_HI, 11, Style.STROKE));
-            body.setPadding(dp(10), dp(8), dp(10), dp(8));
-            root.addView(body);
-        }
-
-        for (int i = 0; i < blobs.size(); i++) {
-            if (mimes.get(i).startsWith("image/")) {
-                Bitmap thumb = preview(blobs.get(i), 900);
-                if (thumb != null) {
-                    ImageView view = new ImageView(act);
-                    view.setImageBitmap(thumb);
-                    view.setAdjustViewBounds(true);
-                    view.setScaleType(ImageView.ScaleType.FIT_START);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lp.topMargin = dp(10);
-                    root.addView(view, lp);
-                    continue;
-                }
-            }
-            TextView file = Style.label(act, labels.get(i), 11.5f, Style.ACCENT_TEXT, false);
-            file.setPadding(0, dp(8), 0, 0);
-            root.addView(file);
-        }
-
-        TextView close = Style.pill(act, "Close", true);
-        close.setOnClickListener(v -> dismiss());
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        closeLp.topMargin = dp(14);
-        root.addView(close, closeLp);
-
-        ScrollView scroll = new ScrollView(act);
-        scroll.addView(root);
-        dialog.setContentView(scroll);
-    }
-
-    private static Bitmap preview(byte[] raw, int maxSide) {
-        try {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-            int sample = 1;
-            while (Math.max(bounds.outWidth, bounds.outHeight) / sample > maxSide * 2) sample *= 2;
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            Bitmap bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.length, opts);
-            if (bitmap == null) return null;
-            float scale = Math.min(1f, maxSide / (float) Math.max(bitmap.getWidth(), bitmap.getHeight()));
-            if (scale < 1f) {
-                bitmap = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
-                        Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
-            }
-            return bitmap;
-        } catch (Throwable t) {
-            return null;
-        }
     }
 
     /** Reads the file, and shrinks a screenshot so three of them still fit in one document each. */
