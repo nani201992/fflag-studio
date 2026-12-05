@@ -52,19 +52,34 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // A file is 1..8 documents: `file` groups the parts, `part`/`parts` order them and `data` is
+    // one 900,000-character base64 slice. The dashboard joins the slices before decoding.
     match /feedback_files/{id} {
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['of', 'name', 'mime', 'size', 'data'])
+        && request.resource.data.keys().hasOnly(
+             ['of', 'file', 'name', 'mime', 'size', 'part', 'parts', 'data'])
         && request.resource.data.of is string
         && request.resource.data.of.size() == 32
+        && request.resource.data.file is string
+        && request.resource.data.file.size() >= 33
+        && request.resource.data.file.size() <= 40
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 80
         && request.resource.data.mime is string
         && request.resource.data.mime.size() <= 60
         && request.resource.data.size is int
-        && request.resource.data.size <= 900000
+        && request.resource.data.size > 0
+        && request.resource.data.size <= 3000000
+        && request.resource.data.part is int
+        && request.resource.data.part >= 0
+        && request.resource.data.part < 8
+        && request.resource.data.parts is int
+        && request.resource.data.parts >= 1
+        && request.resource.data.parts <= 8
+        && request.resource.data.part < request.resource.data.parts
         && request.resource.data.data is string
-        && request.resource.data.data.size() <= 1200000;
+        && request.resource.data.data.size() > 0
+        && request.resource.data.data.size() <= 900000;
       allow read, update, delete: if false;
     }
 

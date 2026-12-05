@@ -45,9 +45,14 @@ final class Feedback {
     private static final int TEXT_MAX = 4000;
     private static final int CONTACT_MAX = 120;
     private static final int FILES_MAX = 3;
-    private static final int READ_MAX = 8_000_000;
-    /** Firestore stops at 1 MiB per document; base64 costs 4 bytes for 3. */
-    private static final int DATA_MAX = 900_000;
+    private static final int READ_MAX = 4_000_000;
+    /**
+     * A document stops at 1 MiB, so a file is stored as 900,000-character base64 chunks. The
+     * ceiling is the dashboard: Vercel caps a function response at 4.5 MB, and base64 costs 4
+     * bytes for 3, so 3 MB of file is the largest that can be read back.
+     */
+    private static final int CHUNK = 900_000;
+    private static final int DATA_MAX = 3_000_000;
 
     private static Feedback open;
 
@@ -335,15 +340,32 @@ final class Feedback {
                     act.runOnUiThread(() -> note("sending file " + (n + 1) + " of "
                             + uris.size() + "…", false));
                     byte[] data = prepare(uris.get(i), labels.get(i));
-                    JSONObject fields = new JSONObject()
-                            .put("of", new JSONObject().put("stringValue", id))
-                            .put("name", new JSONObject().put("stringValue", labels.get(i)))
-                            .put("mime", new JSONObject().put("stringValue", mime(uris.get(i))))
-                            .put("size", new JSONObject().put("integerValue",
-                                    String.valueOf(data.length)))
-                            .put("data", new JSONObject().put("stringValue",
-                                    Base64.encodeToString(data, Base64.NO_WRAP)));
-                    Firebase.create(act, "feedback_files", id + "-" + i, fields);
+                    String encoded = Base64.encodeToString(data, Base64.NO_WRAP);
+                    int parts = (encoded.length() + CHUNK - 1) / CHUNK;
+                    for (int part = 0; part < parts; part++) {
+                        final int index = part;
+                        if (parts > 1) {
+                            act.runOnUiThread(() -> note("file " + (n + 1) + " of "
+                                    + uris.size() + " — part " + (index + 1) + "/" + parts + "…",
+                                    false));
+                        }
+                        int from = part * CHUNK;
+                        JSONObject fields = new JSONObject()
+                                .put("of", new JSONObject().put("stringValue", id))
+                                .put("file", new JSONObject().put("stringValue", id + "-" + i))
+                                .put("name", new JSONObject().put("stringValue", labels.get(i)))
+                                .put("mime", new JSONObject().put("stringValue", mime(uris.get(i))))
+                                .put("size", new JSONObject().put("integerValue",
+                                        String.valueOf(data.length)))
+                                .put("part", new JSONObject().put("integerValue",
+                                        String.valueOf(part)))
+                                .put("parts", new JSONObject().put("integerValue",
+                                        String.valueOf(parts)))
+                                .put("data", new JSONObject().put("stringValue",
+                                        encoded.substring(from, Math.min(encoded.length(),
+                                                from + CHUNK))));
+                        Firebase.create(act, "feedback_files", id + "-" + i + "-" + part, fields);
+                    }
                 }
                 act.runOnUiThread(() -> {
                     dismiss();
@@ -367,8 +389,9 @@ final class Feedback {
             if (jpeg != null && jpeg.length < raw.length) raw = jpeg;
         }
         if (raw.length > DATA_MAX) {
-            throw new IllegalStateException(name + " is " + (raw.length / 1024)
-                    + " KB; the limit is " + (DATA_MAX / 1024) + " KB per file — try a smaller one");
+            throw new IllegalStateException(name + " is "
+                    + String.format(Locale.ROOT, "%.1f", raw.length / 1_000_000f)
+                    + " MB; the limit is " + (DATA_MAX / 1_000_000) + " MB per file");
         }
         return raw;
     }

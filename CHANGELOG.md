@@ -8,6 +8,13 @@ There is no 1.0 yet: every release bumps the minor number by 0.1, and the APK fo
 always `FFlagStudio-<version>.apk` (plus `FFlagStudio.apk` for the universal build). The GitHub
 release page for a version carries the same section as this file.
 
+## [0.31] — 2026-12-05
+
+### Changed
+- Attachments can be up to 3 MB each instead of 900 KB. A file is split into 900 KB documents and
+  rejoined on the dashboard before it is shown or downloaded; 3 MB is the ceiling because the
+  dashboard function cannot return more than 4.5 MB at once.
+
 ## [0.30] — 2026-12-03
 
 ### Added

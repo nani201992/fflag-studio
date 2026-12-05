@@ -217,7 +217,7 @@ an official build — do not install it and do not trust its updater.
 
 The footer line ends with **Feedback**. It opens a dialog with a message box, an optional email or
 Discord name to reply to, and up to three files; screenshots are shrunk to 1600 px and re-encoded
-before they are sent, and every file is capped at 900 KB.
+before they are sent, and every file can be up to 3 MB.
 
 Under the buttons, a live preview shows the same report as it appears on the dashboard — the message
 you typed, the reply address, the app version, the time and the file count — so it is clear where
