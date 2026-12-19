@@ -5,7 +5,7 @@
 <h1 align="center">FFlag Studio</h1>
 
 <p align="center">
-  Edit the Roblox FastFlag file on your phone — <b>no root, no PC, no adb tether</b>.
+  Edit the Roblox FastFlag file on your phone — <b>no root, no PC, no game's memory injection</b>.
 </p>
 
 <p align="center">
