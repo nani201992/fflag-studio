@@ -51,7 +51,8 @@ final class Feedback {
      * ceiling is the dashboard: Vercel caps a function response at 4.5 MB, and base64 costs 4
      * bytes for 3, so 3 MB of file is the largest that can be read back.
      */
-    private static final int CHUNK = 900_000;
+    // A whole number of Base64 triplets, so only the last part can have padding.
+    private static final int CHUNK_BYTES = 900_000 / 4 * 3;
     private static final int DATA_MAX = 3_000_000;
 
     private static Feedback open;
@@ -334,14 +335,18 @@ final class Feedback {
         final List<String> labels = new ArrayList<>(names);
         new Thread(() -> {
             try {
+                // Check every file before creating a report that promises attachments.
+                List<Attachment> ready = new ArrayList<>();
+                for (int i = 0; i < uris.size(); i++) {
+                    ready.add(prepare(uris.get(i), labels.get(i)));
+                }
                 Firebase.create(act, "feedback", id, head);
                 for (int i = 0; i < uris.size(); i++) {
                     final int n = i;
                     act.runOnUiThread(() -> note("sending file " + (n + 1) + " of "
                             + uris.size() + "…", false));
-                    byte[] data = prepare(uris.get(i), labels.get(i));
-                    String encoded = Base64.encodeToString(data, Base64.NO_WRAP);
-                    int parts = (encoded.length() + CHUNK - 1) / CHUNK;
+                    Attachment file = ready.get(i);
+                    int parts = file.parts();
                     for (int part = 0; part < parts; part++) {
                         final int index = part;
                         if (parts > 1) {
@@ -349,21 +354,19 @@ final class Feedback {
                                     + uris.size() + " — part " + (index + 1) + "/" + parts + "…",
                                     false));
                         }
-                        int from = part * CHUNK;
                         JSONObject fields = new JSONObject()
                                 .put("of", new JSONObject().put("stringValue", id))
                                 .put("file", new JSONObject().put("stringValue", id + "-" + i))
-                                .put("name", new JSONObject().put("stringValue", labels.get(i)))
-                                .put("mime", new JSONObject().put("stringValue", mime(uris.get(i))))
+                                .put("name", new JSONObject().put("stringValue", file.name))
+                                .put("mime", new JSONObject().put("stringValue", file.mime))
                                 .put("size", new JSONObject().put("integerValue",
-                                        String.valueOf(data.length)))
+                                        String.valueOf(file.bytes.length)))
                                 .put("part", new JSONObject().put("integerValue",
                                         String.valueOf(part)))
                                 .put("parts", new JSONObject().put("integerValue",
                                         String.valueOf(parts)))
                                 .put("data", new JSONObject().put("stringValue",
-                                        encoded.substring(from, Math.min(encoded.length(),
-                                                from + CHUNK))));
+                                        file.encodePart(part)));
                         Firebase.create(act, "feedback_files", id + "-" + i + "-" + part, fields);
                     }
                 }
@@ -381,19 +384,46 @@ final class Feedback {
         }, "feedback").start();
     }
 
-    /** Reads the file, and shrinks a screenshot so three of them still fit in one document each. */
-    private byte[] prepare(Uri uri, String name) throws Exception {
+    private static final class Attachment {
+        final String name;
+        final String mime;
+        final byte[] bytes;
+
+        Attachment(String name, String mime, byte[] bytes) {
+            this.name = name.length() > 80 ? name.substring(0, 80) : name;
+            this.mime = mime == null || mime.isEmpty() || mime.length() > 60
+                    ? "application/octet-stream" : mime;
+            this.bytes = bytes;
+        }
+
+        int parts() {
+            return (bytes.length + CHUNK_BYTES - 1) / CHUNK_BYTES;
+        }
+
+        String encodePart(int part) {
+            int start = part * CHUNK_BYTES;
+            int length = Math.min(CHUNK_BYTES, bytes.length - start);
+            return Base64.encodeToString(bytes, start, length, Base64.NO_WRAP);
+        }
+    }
+
+    private Attachment prepare(Uri uri, String name) throws Exception {
         byte[] raw = read(uri);
+        if (raw.length == 0) throw new IllegalStateException(name + " is empty");
+        String mime = act.getContentResolver().getType(uri);
         if (name.matches("(?i).*\\.(png|jpg|jpeg|webp)$")) {
             byte[] jpeg = shrink(raw, 1600, 82);
-            if (jpeg != null && jpeg.length < raw.length) raw = jpeg;
+            if (jpeg != null && jpeg.length > 0 && jpeg.length < raw.length) {
+                raw = jpeg;
+                mime = "image/jpeg";
+            }
         }
         if (raw.length > DATA_MAX) {
             throw new IllegalStateException(name + " is "
                     + String.format(Locale.ROOT, "%.1f", raw.length / 1_000_000f)
                     + " MB; the limit is " + (DATA_MAX / 1_000_000) + " MB per file");
         }
-        return raw;
+        return new Attachment(name, mime, raw);
     }
 
     private byte[] read(Uri uri) throws Exception {
@@ -406,7 +436,8 @@ final class Feedback {
             while ((n = in.read(buf)) > 0) {
                 out.write(buf, 0, n);
                 if (out.size() > READ_MAX) {
-                    throw new IllegalStateException("file is larger than 8 MB");
+                    throw new IllegalStateException("file exceeds the "
+                            + (READ_MAX / 1_000_000) + " MB input limit before compression");
                 }
             }
             return out.toByteArray();
@@ -439,11 +470,6 @@ final class Feedback {
         } catch (Throwable t) {
             return null;
         }
-    }
-
-    private String mime(Uri uri) {
-        String type = act.getContentResolver().getType(uri);
-        return type == null ? "application/octet-stream" : type;
     }
 
     private String displayName(Uri uri) {
@@ -486,6 +512,7 @@ final class Feedback {
     private void busy(boolean working) {
         if (send != null) send.setEnabled(!working);
         if (attach != null) attach.setEnabled(!working);
+        if (attached != null) attached.setEnabled(!working);
         if (message != null) message.setEnabled(!working);
         if (contact != null) contact.setEnabled(!working);
         if (working) note("sending…", false);
