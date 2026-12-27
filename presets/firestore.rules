@@ -52,34 +52,44 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
-    // A file is 1..8 documents: `file` groups the parts, `part`/`parts` order them and `data` is
-    // one 900,000-character base64 slice. The dashboard joins the slices before decoding.
     match /feedback_files/{id} {
+      // Both versions send these five fields. Never read optional chunk keys here.
+      function validAttachment(d) {
+        return d.keys().hasAll(['of', 'name', 'mime', 'size', 'data'])
+          && d.of is string && d.of.size() == 32
+          && d.name is string && d.name.size() <= 80
+          && d.mime is string && d.mime.size() <= 60
+          && d.size is int && d.size > 0
+          && d.data is string && d.data.size() > 0;
+      }
+
+      // v0.30 writes a whole file as <report>-<slot>. Firestore's 1 MiB
+      // document limit still applies after Base64 expansion and metadata.
+      function legacyFile(d) {
+        // Base64 uses four characters per group of three bytes, with padding.
+        return d.keys().hasOnly(['of', 'name', 'mime', 'size', 'data'])
+          && d.of.matches('[0-9a-f]{32}') && id.matches(d.of + '-[0-2]')
+          && d.size <= 900000
+          && d.data.size() == 4 * ((d.size + 2) / 3)
+          && d.data.matches('[A-Za-z0-9+/]+' +
+              (d.size % 3 == 1 ? '==' : d.size % 3 == 2 ? '=' : ''));
+      }
+
+      // v0.31 sends all three chunk fields even for a single part.
+      function chunk(d) {
+        return d.keys().hasAll(['file', 'part', 'parts'])
+          && d.keys().hasOnly(['of', 'name', 'mime', 'size', 'data', 'file', 'part', 'parts'])
+          && d.file is string && d.file.size() >= 33 && d.file.size() <= 40
+          && d.size <= 3000000
+          && d.part is int && d.part >= 0
+          && d.parts is int && d.parts >= 1 && d.parts <= 8
+          && d.part < d.parts
+          && d.data.size() <= 900000;
+      }
+
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(
-             ['of', 'file', 'name', 'mime', 'size', 'part', 'parts', 'data'])
-        && request.resource.data.of is string
-        && request.resource.data.of.size() == 32
-        && request.resource.data.file is string
-        && request.resource.data.file.size() >= 33
-        && request.resource.data.file.size() <= 40
-        && request.resource.data.name is string
-        && request.resource.data.name.size() <= 80
-        && request.resource.data.mime is string
-        && request.resource.data.mime.size() <= 60
-        && request.resource.data.size is int
-        && request.resource.data.size > 0
-        && request.resource.data.size <= 3000000
-        && request.resource.data.part is int
-        && request.resource.data.part >= 0
-        && request.resource.data.part < 8
-        && request.resource.data.parts is int
-        && request.resource.data.parts >= 1
-        && request.resource.data.parts <= 8
-        && request.resource.data.part < request.resource.data.parts
-        && request.resource.data.data is string
-        && request.resource.data.data.size() > 0
-        && request.resource.data.data.size() <= 900000;
+        && validAttachment(request.resource.data)
+        && (legacyFile(request.resource.data) || chunk(request.resource.data));
       allow read, update, delete: if false;
     }
 
