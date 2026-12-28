@@ -18,6 +18,15 @@ jobs:
           persist-credentials: false
       - name: Check preset moderation offline
         run: python3 tools/review.py selftest
+      - name: Check Android attachment encoding and produce Firestore requests
+        run: |
+          # Use Android's Base64 and org.json implementations on the JVM.
+          jar="$RUNNER_TEMP/android-all.jar"
+          curl -fsSL --retry 3 -o "$jar" https://repo.maven.apache.org/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+          echo "6be2218c6a53fe3c57bc22ebdc723edcb7270a8a6f187545708aa5c0ed813977  $jar" | sha256sum -c -
+          javac -source 8 -target 8 -proc:none -cp "$jar" -d "$RUNNER_TEMP/classes" \
+            src/com/kizu/fflagstudio/{Feedback,Firebase,PresetCode,Style}.java presets/FeedbackUploadTest.java
+          java -cp "$RUNNER_TEMP/classes:$jar" com.kizu.fflagstudio.FeedbackUploadTest > "$RUNNER_TEMP/uploads.jsonl"
       - name: Test feedback rules in the Firestore emulator
         run: |
           jar="$RUNNER_TEMP/firestore.jar"
@@ -31,6 +40,6 @@ jobs:
             cat "$RUNNER_TEMP/firestore.log"
             exit 1
           fi
-          python3 presets/test_feedback_rules.py -v
+          ANDROID_UPLOADS="$RUNNER_TEMP/uploads.jsonl" python3 presets/test_feedback_rules.py -v
       - name: Test the Rust flag parser
         run: cargo test --locked --manifest-path rust/Cargo.toml
