@@ -23,6 +23,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -354,20 +355,8 @@ final class Feedback {
                                     + uris.size() + " — part " + (index + 1) + "/" + parts + "…",
                                     false));
                         }
-                        JSONObject fields = new JSONObject()
-                                .put("of", new JSONObject().put("stringValue", id))
-                                .put("file", new JSONObject().put("stringValue", id + "-" + i))
-                                .put("name", new JSONObject().put("stringValue", file.name))
-                                .put("mime", new JSONObject().put("stringValue", file.mime))
-                                .put("size", new JSONObject().put("integerValue",
-                                        String.valueOf(file.bytes.length)))
-                                .put("part", new JSONObject().put("integerValue",
-                                        String.valueOf(part)))
-                                .put("parts", new JSONObject().put("integerValue",
-                                        String.valueOf(parts)))
-                                .put("data", new JSONObject().put("stringValue",
-                                        file.encodePart(part)));
-                        Firebase.create(act, "feedback_files", id + "-" + i + "-" + part, fields);
+                        Firebase.create(act, "feedback_files", id + "-" + i + "-" + part,
+                                file.fields(id, i, part));
                     }
                 }
                 act.runOnUiThread(() -> {
@@ -384,12 +373,18 @@ final class Feedback {
         }, "feedback").start();
     }
 
-    private static final class Attachment {
+    static final class Attachment {
         final String name;
         final String mime;
         final byte[] bytes;
 
         Attachment(String name, String mime, byte[] bytes) {
+            if (bytes.length == 0) throw new IllegalStateException(name + " is empty");
+            if (bytes.length > DATA_MAX) {
+                throw new IllegalStateException(name + " is "
+                        + String.format(Locale.ROOT, "%,d", bytes.length)
+                        + " bytes. The limit is " + (DATA_MAX / 1_000_000) + " MB per file");
+            }
             this.name = name.length() > 80 ? name.substring(0, 80) : name;
             this.mime = mime == null || mime.isEmpty() || mime.length() > 60
                     ? "application/octet-stream" : mime;
@@ -400,7 +395,21 @@ final class Feedback {
             return (bytes.length + CHUNK_BYTES - 1) / CHUNK_BYTES;
         }
 
-        String encodePart(int part) {
+        // The fields here are the wire format checked by presets/firestore.rules.
+        JSONObject fields(String id, int slot, int part) throws JSONException {
+            if (part < 0 || part >= parts()) throw new IllegalArgumentException("invalid part");
+            return new JSONObject()
+                    .put("of", new JSONObject().put("stringValue", id))
+                    .put("file", new JSONObject().put("stringValue", id + "-" + slot))
+                    .put("name", new JSONObject().put("stringValue", name))
+                    .put("mime", new JSONObject().put("stringValue", mime))
+                    .put("size", new JSONObject().put("integerValue", String.valueOf(bytes.length)))
+                    .put("part", new JSONObject().put("integerValue", String.valueOf(part)))
+                    .put("parts", new JSONObject().put("integerValue", String.valueOf(parts())))
+                    .put("data", new JSONObject().put("stringValue", encodePart(part)));
+        }
+
+        private String encodePart(int part) {
             int start = part * CHUNK_BYTES;
             int length = Math.min(CHUNK_BYTES, bytes.length - start);
             return Base64.encodeToString(bytes, start, length, Base64.NO_WRAP);
@@ -409,7 +418,6 @@ final class Feedback {
 
     private Attachment prepare(Uri uri, String name) throws Exception {
         byte[] raw = read(uri);
-        if (raw.length == 0) throw new IllegalStateException(name + " is empty");
         String mime = act.getContentResolver().getType(uri);
         if (name.matches("(?i).*\\.(png|jpg|jpeg|webp)$")) {
             byte[] jpeg = shrink(raw, 1600, 82);
@@ -417,11 +425,6 @@ final class Feedback {
                 raw = jpeg;
                 mime = "image/jpeg";
             }
-        }
-        if (raw.length > DATA_MAX) {
-            throw new IllegalStateException(name + " is "
-                    + String.format(Locale.ROOT, "%.1f", raw.length / 1_000_000f)
-                    + " MB; the limit is " + (DATA_MAX / 1_000_000) + " MB per file");
         }
         return new Attachment(name, mime, raw);
     }
