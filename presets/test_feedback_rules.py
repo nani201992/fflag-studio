@@ -3,11 +3,15 @@ r"""Run from the repository root in two terminals (Firestore emulator 1.19.8):
 java -jar ~/.cache/firebase/emulators/cloud-firestore-emulator-v1.19.8.jar \
     --host 127.0.0.1 --port 8788 --project_id demo-feedback --rules presets/firestore.rules
 python3 presets/test_feedback_rules.py
+
+The checks workflow also sets ANDROID_UPLOADS to the JSON Lines output of
+FeedbackUploadTest.java to exercise requests serialized by the Android client.
 """
 import base64
 import http.client
 import itertools
 import json
+import os
 import secrets
 import unittest
 
@@ -22,11 +26,10 @@ def token_field(value):
 TOKEN = token_field({'alg': 'none'}) + '.' + token_field({'sub': 'reporter'}) + '.'
 
 
-def request(method, path, fields=None, auth=True):
+def request(method, path, fields=None, auth=True, *, body=None):
     headers = {'Content-Type': 'application/json'}
     if auth:
         headers['Authorization'] = 'Bearer ' + TOKEN
-    body = None
     if fields is not None:
         body = json.dumps({'fields': {
             k: {'integerValue': str(v)} if isinstance(v, int) else {'stringValue': v}
@@ -73,6 +76,21 @@ class FeedbackRules(unittest.TestCase):
                 self.assertEqual(len(parts), count)
                 for fields in parts:
                     self.create(fields['file'] + '-' + str(fields['part']), fields)
+
+    @unittest.skipUnless(os.getenv('ANDROID_UPLOADS'), 'requires FeedbackUploadTest output')
+    def test_android_uploads(self):
+        # Submit the Android serializer's original REST bodies without re-encoding the fields.
+        sizes = []
+        with open(os.environ['ANDROID_UPLOADS'], 'rb') as uploads:
+            for line in uploads:
+                fields = json.loads(line)['fields']
+                sizes.append(int(fields['size']['integerValue']))
+                doc = fields['file']['stringValue'] + '-' + fields['part']['integerValue']
+                status, body = request('POST', '?documentId=' + doc + '&mask.fieldPaths=of',
+                                       body=line)
+                self.assertEqual(status, 200, body)
+                self.assertEqual(json.loads(body)['fields'], {'of': fields['of']})
+        self.assertEqual(sizes, [1] + [3_000_000] * 5)
 
     def test_partial_chunk_metadata(self):
         keys = ['file', 'part', 'parts']
